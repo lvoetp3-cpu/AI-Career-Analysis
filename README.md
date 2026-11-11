@@ -13,7 +13,7 @@ py -3.12 -m venv .venv
 .venv\Scripts\activate
 python -m pip install -r requirements-dev.txt
 
-copy .env.example .env        # 然後用編輯器填入各變數；.env 不會進版控
+copy .env.example .env        # 然後用編輯器填入各變數（預設用 Gemini：GEMINI_API_KEY、GEMINI_MODEL）；.env 不會進版控
 python -m uvicorn app.main:create_app --factory --app-dir backend --reload
 ```
 開啟 http://127.0.0.1:8000/api/health 應看到 `{"status":"ok"}`；API 文件在 `/api/docs`。

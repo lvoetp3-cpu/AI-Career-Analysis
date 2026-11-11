@@ -27,6 +27,8 @@ FAKE_ID = "A" + "123456789"
     f"token={FAKE_JWT}",
     "SUPABASE_SERVICE_KEY" + "=abcdefghijklmnop",
     "ANTHROPIC_API_KEY" + ': "abcdefghijklmnop"',
+    "GEMINI_API_KEY" + "=abcdefghijklmnop",
+    "AIza" + "Sy" + "A" * 33,
     "service_role" + "_key = abcdefghijklmnopqrstuvwxyz",
     f"電話 {FAKE_PHONE}", f"電話 {FAKE_PHONE_DASH}", f"tel {FAKE_PHONE_INTL}",
     f"mail {FAKE_EMAIL}", f"身分證 {FAKE_ID}",
@@ -74,7 +76,8 @@ class TestGitIntegration:
         return git
 
     def _run(self, tmp_path, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=tmp_path, capture_output=True,
+                              text=True, encoding="utf-8", errors="replace")
 
     def test_blocks_fake_key_and_phone_in_staging_area(self, tmp_path):
         git = self._repo(tmp_path)
@@ -118,11 +121,12 @@ class TestGitIntegration:
 
 
 def test_repo_itself_is_clean():
+    """git 已追蹤（含已暫存）的檔案不應命中自己的規則；被 .gitignore 排除的檔案（如 .env）不在範圍內。"""
     if shutil.which("git") is None:
-        pytest.skip("?? git")
+        pytest.skip("需要 git")
     r = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True)
     if r.returncode != 0:
-        pytest.skip("?? git repo")
+        pytest.skip("不是 git repo")
     findings = []
     for rel in r.stdout.decode("utf-8", errors="replace").split("\0"):
         p = ROOT / rel

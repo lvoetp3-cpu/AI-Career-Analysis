@@ -20,7 +20,7 @@ from app.core.auth import SupabaseTokenVerifier, TokenVerifier
 from app.core.config import ConfigError, Settings, load_settings
 from app.core.db import AdminDb
 from app.core.errors import register_exception_handlers
-from app.core.llm import AnthropicLLMClient, LLMClient
+from app.core.llm import LLMClient, build_llm_client
 from app.core.logging import RequestContextMiddleware, configure_logging
 from app.core.ratelimit import RateLimiter, SupabaseUsageStore, UsageStore
 
@@ -72,7 +72,7 @@ def create_app(
     app.state.admin_db = admin
     app.state.token_verifier = token_verifier or SupabaseTokenVerifier(http, settings.supabase_anon_key)
     app.state.rate_limiter = RateLimiter(settings, usage_store or SupabaseUsageStore(admin))
-    app.state.llm = llm_client or AnthropicLLMClient.from_settings(settings)
+    app.state.llm = llm_client or build_llm_client(settings)
 
     register_exception_handlers(app)
     app.add_middleware(RequestContextMiddleware)

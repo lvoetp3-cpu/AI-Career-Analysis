@@ -6,8 +6,8 @@ BASE = {
     "SUPABASE_URL": "https://abc.supabase.co/",
     "SUPABASE_ANON_KEY": "anon-value-1",
     "SUPABASE_SERVICE_KEY": "service-value-2",
-    "ANTHROPIC_API_KEY": "anthropic-value-3",
-    "CLAUDE_MODEL": "some-model",
+    "GEMINI_API_KEY": "gemini-value-3",
+    "GEMINI_MODEL": "gemini-2.5-flash",
 }
 
 
@@ -19,22 +19,22 @@ def test_loads_with_defaults():
 
 
 def test_missing_vars_are_named():
-    env = {k: v for k, v in BASE.items() if k not in ("SUPABASE_SERVICE_KEY", "CLAUDE_MODEL")}
+    env = {k: v for k, v in BASE.items() if k not in ("SUPABASE_SERVICE_KEY", "GEMINI_MODEL")}
     with pytest.raises(ConfigError) as e:
         load_settings(env)
     msg = str(e.value)
-    assert "SUPABASE_SERVICE_KEY" in msg and "CLAUDE_MODEL" in msg and "ANTHROPIC_API_KEY" not in msg
+    assert "SUPABASE_SERVICE_KEY" in msg and "GEMINI_MODEL" in msg and "GEMINI_API_KEY" not in msg
 
 
 def test_blank_value_counts_as_missing():
-    with pytest.raises(ConfigError, match="ANTHROPIC_API_KEY"):
-        load_settings({**BASE, "ANTHROPIC_API_KEY": "  "})
+    with pytest.raises(ConfigError, match="GEMINI_API_KEY"):
+        load_settings({**BASE, "GEMINI_API_KEY": "  "})
 
 
 def test_secrets_never_in_repr_or_errors():
     s = load_settings(BASE)
     text = repr(s)
-    for secret in ("anon-value-1", "service-value-2", "anthropic-value-3"):
+    for secret in ("anon-value-1", "service-value-2", "gemini-value-3"):
         assert secret not in text
     with pytest.raises(ConfigError) as e:
         load_settings({**BASE, "RATE_LIMIT_PARSE_PER_DAY": "abc-secret"})
@@ -62,6 +62,33 @@ def test_create_app_exits_with_variable_name(monkeypatch, tmp_path):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: False)  # do not read the real .env
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
     with pytest.raises(SystemExit) as e:
         create_app()
     assert "SUPABASE_URL" in str(e.value)
+
+
+def test_default_provider_is_gemini_and_anthropic_vars_not_required():
+    s = load_settings(BASE)
+    assert s.llm_provider == "gemini" and s.gemini_model == "gemini-2.5-flash"
+    assert s.anthropic_api_key is None and s.gemini_thinking_budget is None
+
+
+def test_anthropic_provider_needs_its_own_vars_not_gemini_ones():
+    env = {k: v for k, v in BASE.items() if not k.startswith("GEMINI")}
+    with pytest.raises(ConfigError) as e:
+        load_settings({**env, "LLM_PROVIDER": "anthropic"})
+    assert "ANTHROPIC_API_KEY" in str(e.value) and "CLAUDE_MODEL" in str(e.value) and "GEMINI" not in str(e.value)
+    s = load_settings({**env, "LLM_PROVIDER": "Anthropic", "ANTHROPIC_API_KEY": "k-value-9", "CLAUDE_MODEL": "m"})
+    assert s.llm_provider == "anthropic" and "k-value-9" not in repr(s)
+
+
+@pytest.mark.parametrize("extra", [{"LLM_PROVIDER": "openai"}, {"GEMINI_MODEL": "gemini 2.5/../x"},
+                                   {"GEMINI_THINKING_BUDGET": "abc"}])
+def test_invalid_llm_settings_rejected(extra):
+    with pytest.raises(ConfigError):
+        load_settings({**BASE, **extra})
+
+
+def test_thinking_budget_parsed():
+    assert load_settings({**BASE, "GEMINI_THINKING_BUDGET": "0"}).gemini_thinking_budget == 0

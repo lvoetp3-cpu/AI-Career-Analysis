@@ -41,11 +41,12 @@ PATH_RULES: list[tuple[str, Callable[[str], bool]]] = [
 # ---- 內容規則 ----
 CONTENT_RULES: list[tuple[str, re.Pattern[str]]] = [
     ("Anthropic 金鑰樣式", re.compile(r"sk-ant-[A-Za-z0-9_\-]{10,}")),
+    ("Google API 金鑰樣式", re.compile(r"AIza[0-9A-Za-z_\-]{30,}")),
     ("JWT 樣式（可能是 Supabase 金鑰或使用者 token）",
      re.compile(r"eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
     ("service_role 憑證", re.compile(r"(?i)service_role[\w \"']{0,24}[=:]\s*[\"']?[A-Za-z0-9_\-\.]{20,}")),
     ("金鑰環境變數被填了值",
-     re.compile(r"\b(?:SUPABASE_SERVICE_KEY|SUPABASE_ANON_KEY|ANTHROPIC_API_KEY)\s*[=:]\s*[\"']?[A-Za-z0-9_\-\.]{8,}")),
+     re.compile(r"\b(?:SUPABASE_SERVICE_KEY|SUPABASE_ANON_KEY|ANTHROPIC_API_KEY|GEMINI_API_KEY)\s*[=:]\s*[\"']?[A-Za-z0-9_\-\.]{8,}")),
     ("台灣手機號碼", re.compile(r"(?<!\d)(?:\+?886[-\s]?|0)9\d{2}[-\s]?\d{3}[-\s]?\d{3}(?!\d)")),
     ("身分證字號格式", re.compile(r"(?<![A-Za-z0-9])[A-Z][12]\d{8}(?![A-Za-z0-9])")),
 ]

@@ -30,8 +30,8 @@ def settings():
         supabase_url="https://example.supabase.co",
         supabase_anon_key="test-anon-key",
         supabase_service_key="test-service-key",
-        anthropic_api_key="test-anthropic-key",
-        claude_model="test-model",
+        gemini_api_key="test-gemini-key",
+        gemini_model="test-model",
         rate_limit_parse_per_day=5,
         rate_limit_analysis_per_day=10,
     )
