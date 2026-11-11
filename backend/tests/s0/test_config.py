@@ -60,7 +60,8 @@ def test_create_app_exits_with_variable_name(monkeypatch, tmp_path):
 
     for k in BASE:
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.chdir(tmp_path)  # 避免讀到真的 .env
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr("dotenv.load_dotenv", lambda *a, **k: False)  # do not read the real .env
     with pytest.raises(SystemExit) as e:
         create_app()
     assert "SUPABASE_URL" in str(e.value)
