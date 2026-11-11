@@ -74,7 +74,7 @@ class TestGitIntegration:
         return git
 
     def _run(self, tmp_path, *args):
-        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=tmp_path, capture_output=True, text=True)
+        return subprocess.run([sys.executable, str(SCRIPT), *args], cwd=tmp_path, capture_output=True, text=True, encoding="utf-8", errors="replace")
 
     def test_blocks_fake_key_and_phone_in_staging_area(self, tmp_path):
         git = self._repo(tmp_path)
@@ -118,15 +118,15 @@ class TestGitIntegration:
 
 
 def test_repo_itself_is_clean():
-    """整個專案（不含被忽略的檔案）不應命中自己的規則。"""
     if shutil.which("git") is None:
-        pytest.skip("需要 git")
+        pytest.skip("?? git")
+    r = subprocess.run(["git", "ls-files", "-z"], cwd=ROOT, capture_output=True)
+    if r.returncode != 0:
+        pytest.skip("?? git repo")
     findings = []
-    for p in ROOT.rglob("*"):
-        if not p.is_file() or any(part in {".git", ".venv", "__pycache__", ".pytest_cache"} for part in p.parts):
-            continue
-        rel = p.relative_to(ROOT).as_posix()
-        if rel.endswith(".pdf"):
+    for rel in r.stdout.decode("utf-8", errors="replace").split("\0"):
+        p = ROOT / rel
+        if not rel or rel.lower().endswith(".pdf") or not p.is_file():
             continue
         findings += cns.scan_file(rel, p.read_bytes())
     assert findings == []
