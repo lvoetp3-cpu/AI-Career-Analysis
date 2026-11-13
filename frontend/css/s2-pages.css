@@ -51,3 +51,11 @@
 .kv dt{font-size:var(--fs-sm);color:var(--ink-muted);font-weight:var(--fw-bold)}
 .kv dd{margin:0;overflow-wrap:anywhere}
 [hidden]{display:none!important}
+
+/* ===== 頁首帳號選單（不用 S1 的 .site-nav：它在手機版預設收起，且需要漢堡鈕）===== */
+.account-nav{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:var(--s2) var(--s3)}
+.account-nav .nav-link{display:inline-flex;align-items:center;min-height:var(--tap)}
+@media (max-width:479px){.account-nav .nav-link[href="privacy.html"]{display:none}} /* 頁尾仍有隱私說明連結 */
+
+/* 跑馬燈：不顯示暫停按鈕（滑鼠移上仍會暫停；prefers-reduced-motion 時仍為靜態） */
+.marquee__pause{display:none!important}
