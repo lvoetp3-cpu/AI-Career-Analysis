@@ -247,6 +247,31 @@ class AdminDb:
         _check_storage(resp, ok_if_missing=True)
         return True
 
+    def list_user_files(self, user_id: str) -> list[str]:
+        """列出 bucket 中 `{user_id}/` 底下所有物件的完整路徑（含資料表已無紀錄的孤兒檔）。"""
+        uid = _uuid(user_id, "user_id")
+        paths: list[str] = []
+        offset = 0
+        while True:
+            resp = _send(self._http, "POST", f"/storage/v1/object/list/{RESUME_BUCKET}", storage=True,
+                         headers=self._headers(), json={"prefix": uid, "limit": 100, "offset": offset})
+            _check_storage(resp)
+            items = resp.json()
+            paths += [f"{uid}/{i['name']}" for i in items if i.get("name")]
+            if len(items) < 100:
+                return paths
+            offset += 100
+
+    def delete_user_files(self, user_id: str) -> int:
+        """刪除 `{user_id}/` 底下全部物件（「刪除我的資料」用）。路徑一律來自該使用者前綴的列表；
+        失敗 raise STORAGE_ERROR；沒有檔案也算成功。回傳刪除的檔案數。"""
+        paths = self.list_user_files(user_id)
+        for i in range(0, len(paths), 100):
+            resp = _send(self._http, "DELETE", f"/storage/v1/object/{RESUME_BUCKET}", storage=True,
+                         headers=self._headers(), json={"prefixes": paths[i:i + 100]})
+            _check_storage(resp)
+        return len(paths)
+
     def signed_resume_url(self, user_id: str, resume_file_id: str, expires_in: int = 60) -> str:
         path = resume_storage_path(user_id, resume_file_id)
         resp = _send(self._http, "POST", f"/storage/v1/object/sign/{RESUME_BUCKET}/{path}", storage=True,

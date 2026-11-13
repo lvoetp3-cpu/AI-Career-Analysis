@@ -1,4 +1,4 @@
-"""AI 職涯羅盤後端入口。
+"""職話直說後端入口。
 
 啟動（專案根目錄）：
     python -m uvicorn app.main:create_app --factory --app-dir backend --reload
@@ -63,7 +63,7 @@ def create_app(
         yield
         http.close()
 
-    app = FastAPI(title="AI 職涯羅盤", lifespan=lifespan,
+    app = FastAPI(title="職話直說", lifespan=lifespan,
                   docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 
     admin = AdminDb(http, settings)

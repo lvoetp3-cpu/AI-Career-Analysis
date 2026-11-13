@@ -1,4 +1,4 @@
--- AI 職涯羅盤 S0：核心資料表、索引、RLS（契約 §6）。可重複套用。
+-- 職話直說 S0：核心資料表、索引、RLS（契約 §6）。可重複套用。
 -- 原則：每張表都開 RLS，使用者只能碰 user_id = auth.uid() 的列；anon 完全沒有權限。
 
 create or replace function public.set_updated_at()
