@@ -28,3 +28,8 @@ supabase/.branches/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# --- 最後面 ---
+*.psd
+UI/
+UI mobile/
