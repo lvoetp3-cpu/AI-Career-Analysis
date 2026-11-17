@@ -33,3 +33,6 @@ Thumbs.db
 *.psd
 UI/
 UI mobile/
+
+__pycache__/
+.pytest_cache/
