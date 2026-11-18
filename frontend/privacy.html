@@ -19,7 +19,8 @@
 <main class="container">
 <article class="page-wide policy">
 <h1>隱私說明</h1>
-<p class="text-muted">版本 2026-11-12。這頁用白話寫清楚：我們收什麼、不收什麼、資料會去哪裡、你怎麼把它刪掉。</p>
+<p class="text-muted">版本 2026-11-18。這頁用白話寫清楚：我們收什麼、不收什麼、資料會去哪裡、你怎麼把它刪掉。</p>
+<div class="test-warning" role="note"><strong>這是測試版本，請勿上傳含真實個資的履歷。</strong>目前使用免費額度，送出的內容可能被供應商用於改善產品，並由人工審閱。測試與展示請只用虛構的履歷。</div>
 
 <h2>我們會收集什麼</h2>
 <ul>
@@ -33,7 +34,7 @@
 </ul>
 
 <h2>我們不收集什麼</h2>
-<p>下列資料不會存進資料庫，也不會放進送給 AI 的結構化資料：</p>
+<p>下列資料不會存進資料庫，也不會放進解析後的結構化資料（解析階段送出的履歷全文另見下一節）：</p>
 <ul class="chip-list"><li>姓名</li><li>性別</li><li>年齡／生日</li><li>役別</li><li>婚姻／家庭</li><li>照片</li><li>電話</li><li>Email</li><li>住址</li><li>身分證字號</li><li>國籍</li><li>宗教</li><li>健康狀況</li><li>就業狀態</li><li>交通工具</li><li>聯絡時段</li></ul>
 <p>請留意兩件事：</p>
 <ul>
@@ -43,10 +44,13 @@
 
 <h2>履歷文字會傳給 AI 供應商</h2>
 <ul>
- <li>分析時，履歷文字會傳給 AI 供應商處理。目前的供應商是 <strong>Google（Gemini）</strong>。</li>
- <li>傳出前，系統會先用規則遮蔽電話、Email、住址、身分證字號與有標籤的欄位。<strong>姓名無法可靠遮蔽，可能會原樣送出。</strong></li>
- <li>資料送到供應商之後，如何處理依該供應商自己的條款，我們沒辦法替你在對方那邊刪除。</li>
- <li>如果日後更換供應商，本說明會更新，並請你重新同意。</li>
+ <li>目前的供應商是 <strong>Google（Gemini）</strong>，使用的是<strong>免費額度</strong>。依供應商免費額度的條款，<strong>送出的內容可能被供應商用於改善產品，並由人工審閱</strong>；條款也要求不要送出敏感或個人資訊。</li>
+ <li><strong>解析階段（你上傳履歷後立刻發生）送出的內容是「履歷全文」。</strong>送出前，系統會先遮蔽電話、Email、住址、身分證字號，以及帶個資標籤的整行（例如性別、生日、婚姻）；網址會換成代號；姓名依你選填的寫法遮蔽（見下一項）。<strong>遮蔽之後，履歷全文裡仍然包含公司名稱、學校名稱、專案內容與自傳內容</strong>，這些會原樣送出。</li>
+ <li><strong>姓名：</strong>上傳時可以選填「你的姓名寫法」（最多 3 種）。系統只在記憶體中把這些寫法換成「[姓名]」再送出，<strong>你填的姓名不會被儲存</strong>，也不會寫進日誌。<strong>姓名無法可靠遮蔽，可能會原樣送出</strong>：留空時姓名不會被遮蔽；暱稱、只寫姓氏或不同拼音的寫法也遮不到。</li>
+ <li>規則遮蔽只認得格式固定的內容，仍會漏掉一些，例如寫在自傳句子裡的年齡、婚姻或家庭狀況，以及沒有路名或街名的地址。</li>
+ <li><strong>分析階段（產生報告時）</strong>送出的是你確認後的結構化資料（不含上面「我們不收集什麼」的項目），其中公司名稱與學校名稱會先換成代號，報告顯示時再還原。</li>
+ <li>資料送到供應商之後如何處理，依該供應商自己的條款，我們沒辦法替你在對方那邊刪除。</li>
+ <li>如果日後更換供應商或方案（例如改用付費方案），本說明會更新，並請你重新同意。</li>
 </ul>
 
 <h2>原始檔案什麼時候刪除</h2>
@@ -67,7 +71,7 @@
  <div id="state"></div>
  <div id="need-login" hidden><p>請先登入，才能送出同意。</p><a class="btn btn--primary" id="login-link" href="login.html?next=privacy.html">登入 / 註冊</a></div>
  <form id="f" hidden novalidate>
-  <div class="check-row"><input type="checkbox" id="agree" aria-describedby="agree-err"><label for="agree">我已讀過上面的說明，了解履歷文字會傳給 AI 供應商處理，並同意用於產出我的職涯分析。</label></div>
+  <div class="check-row"><input type="checkbox" id="agree" aria-describedby="agree-err"><label for="agree">我已讀過上面的說明，了解這是測試版本、履歷全文（含公司、學校與自傳內容）會傳給 Google（Gemini）處理，免費額度下可能被供應商用於改善產品並由人工審閱，並同意用於產出我的職涯分析。</label></div>
   <p class="field__error" id="agree-err" role="alert" hidden>請先勾選同意，才能繼續。</p>
   <div class="form-actions"><button type="submit" class="btn btn--primary" id="go">同意並繼續</button></div>
  </form>
@@ -75,7 +79,7 @@
 </article></main>
 <footer class="site-footer"><div class="container"><p>履歷文字會傳給 AI 供應商做分析；你確認資料後，原始檔案會立即刪除；你可以隨時刪除全部資料。<a href="privacy.html">看隱私說明</a></p><strong>職話直說 ©2026</strong></div></footer>
 <script src="js/config.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="vendor/supabase-js-2.45.4.umd.js"></script>
 <script src="js/auth.js"></script>
 <script src="js/api.js"></script>
 <script src="js/ui.js"></script>

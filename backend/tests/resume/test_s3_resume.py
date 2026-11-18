@@ -1,4 +1,4 @@
-import copy, json, logging
+import copy, json, logging, time
 from pathlib import Path
 
 import pymupdf
@@ -235,3 +235,73 @@ def test_truncated_json_still_retries():
     llm = MockLLM(raw, FIX)
     r = run_parse(make_pdf(), llm)
     assert r.ok and llm.calls == 2
+
+
+# ---- S2b 任務 C：額度掛鉤（before_llm）與總時限（deadline）----
+class DeadlineLLM:
+    """會記錄 deadline 的假 LLM；first_delay 讓第一次呼叫耗時，用來模擬「第二次呼叫前時限已用完」。"""
+
+    def __init__(self, *replies, first_delay=0.0):
+        self.replies, self.deadlines, self.first_delay = list(replies), [], first_delay
+
+    def complete(self, system, user, *, deadline=None):
+        self.deadlines.append(deadline)
+        if len(self.deadlines) == 1 and self.first_delay:
+            time.sleep(self.first_delay)
+        r = self.replies.pop(0)
+        return r if isinstance(r, str) else json.dumps(r, ensure_ascii=False)
+
+
+@pytest.mark.parametrize("data,code", [
+    (b"hello", "FILE_INVALID"),
+    (b"%PDF" + b"0" * (5 * 1024 * 1024 + 1), "FILE_INVALID"),
+    (make_pdf(encrypt=True), "FILE_INVALID"),
+    (make_pdf(blank=True, link=False), "SCANNED_OR_EMPTY"),
+], ids=["not-pdf", "too-large", "encrypted", "scanned-or-empty"])
+def test_local_validation_failures_never_reach_before_llm(data, code):
+    hits = []
+    r = run_parse(data, MockLLM(), before_llm=lambda: hits.append(1))
+    assert r.error_code == code and hits == []
+
+
+def test_before_llm_runs_once_after_validation_even_if_llm_later_fails():
+    hits = []
+    r = run_parse(make_pdf(), MockLLM("APPROVED", "APPROVED"), before_llm=lambda: hits.append(1))
+    assert r.error_code == "SCHEMA_INVALID" and hits == [1]  # 第二次呼叫不會再扣
+
+
+def test_before_llm_error_propagates_and_llm_is_not_called():
+    class Stop(Exception):
+        pass
+
+    def boom():
+        raise Stop()
+
+    llm = MockLLM(FIX)
+    with pytest.raises(Stop):
+        run_parse(make_pdf(), llm, before_llm=boom)
+    assert llm.calls == 0
+
+
+def test_both_calls_share_one_deadline():
+    llm = DeadlineLLM("APPROVED", FIX)
+    dl = time.monotonic() + 60
+    assert run_parse(make_pdf(), llm, deadline=dl).ok
+    assert llm.deadlines == [dl, dl]
+
+
+def test_expired_deadline_means_llm_error_without_calling():
+    llm = DeadlineLLM(FIX)
+    r = run_parse(make_pdf(), llm, deadline=time.monotonic() - 1)
+    assert r.error_code == "LLM_ERROR" and llm.deadlines == []
+
+
+def test_deadline_used_up_by_first_call_blocks_the_schema_retry():
+    llm = DeadlineLLM("APPROVED", FIX, first_delay=0.15)
+    r = run_parse(make_pdf(), llm, deadline=time.monotonic() + 0.05)
+    assert r.error_code == "LLM_ERROR" and len(llm.deadlines) == 1
+
+
+def test_no_deadline_keeps_old_call_signature():
+    llm = MockLLM(FIX)  # complete(system, user)：沒有 deadline 參數
+    assert run_parse(make_pdf(), llm).ok and llm.calls == 1

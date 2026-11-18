@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   // 必須與後端 backend/app/services/s2/privacy.py 的 PRIVACY_VERSION 相同（測試會比對）。
-  var PRIVACY_VERSION = '2026-11-12';
+  var PRIVACY_VERSION = '2026-11-18';
 
   function safeNext(raw, fallback) {
     // 只接受同資料夾的 xxx.html，避免被導去外部網址。
@@ -20,11 +20,26 @@
     });
   }
 
+  // config.local.js 不存在或沒填 Supabase 設定（或 supabase-js 沒載入）時，Auth 沒有可用的用戶端：
+  // 在頁面最上方顯示提示，而不是靜悄悄地壞掉。只用 textContent。
+  function showNotConfigured() {
+    if (!window.Auth || Auth.isConfigured()) return;
+    var main = document.querySelector('main');
+    if (!main || main.querySelector('.config-missing')) return;
+    var box = document.createElement('div');
+    box.className = 'alert alert--error config-missing';
+    box.setAttribute('role', 'alert');
+    var p = document.createElement('p');
+    p.textContent = '尚未設定登入服務。請確認 js/config.local.js 存在，並填好 Supabase 網址與公開金鑰，然後重新整理頁面。';
+    box.appendChild(p);
+    main.insertBefore(box, main.firstChild);
+  }
+
   document.addEventListener('click', function (e) {
     var t = e.target.closest && e.target.closest('[data-action="logout"]');
     if (t) { e.preventDefault(); Auth.logout(); }
   });
 
   window.S2 = { PRIVACY_VERSION: PRIVACY_VERSION, safeNext: safeNext, param: param };
-  if (window.Auth) Auth.ready.then(applyHeaderState);
+  if (window.Auth) Auth.ready.then(function () { applyHeaderState(); showNotConfigured(); });
 })();

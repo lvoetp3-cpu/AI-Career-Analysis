@@ -1,5 +1,7 @@
 import pathlib
 import re
+import shutil
+import subprocess
 
 import pytest
 from fastapi.testclient import TestClient
@@ -9,7 +11,8 @@ from app.services.s2 import privacy
 from app.services.s2.compat import AppError, current_user, get_store
 from tests.s2.fakes import FakeDB
 
-FRONT = pathlib.Path(__file__).resolve().parents[3] / "frontend"
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+FRONT = ROOT / "frontend"
 A, B = "user-a", "user-b"
 
 
@@ -130,7 +133,92 @@ def test_index_page_rules():
 
 
 @pytest.mark.parametrize("f", ["index.html", "login.html", "register.html", "privacy.html", "settings.html",
-                               "js/auth.js", "js/s2-common.js"])
+                               "js/auth.js", "js/s2-common.js", "js/config.js"])
 def test_no_innerhtml_or_storage_of_resume_data(f):
     t = read(f)
     assert "innerHTML" not in t and "localStorage" not in t and "sessionStorage" not in t
+
+
+# ======== S2b 任務 A：隱私頁、警告、跑馬燈、supabase-js、config ========
+PAGES = ["index.html", "login.html", "register.html", "settings.html", "privacy.html"]
+WARNING = "這是測試版本，請勿上傳含真實個資的履歷"
+
+
+def test_privacy_page_discloses_provider_plan_and_what_parsing_sends():
+    t = read("privacy.html")
+    for must in ["Google（Gemini）", "免費額度", "用於改善產品", "人工審閱",  # §10-11
+                 WARNING,
+                 "履歷全文", "公司名稱", "學校名稱", "專案內容", "自傳內容",  # §10-2：解析階段如實列出
+                 "電話", "身分證字號", "網址會換成代號", "姓名依你選填的寫法遮蔽",
+                 "你填的姓名不會被儲存", "姓名無法可靠遮蔽", "更換供應商"]:
+        assert must in t, must
+    assert t.index(WARNING) < t.index("<h2>我們會收集什麼</h2>")  # 警告在同意之前、最上面就看得到
+
+
+def test_privacy_version_was_bumped_and_matches_everywhere():
+    assert privacy.PRIVACY_VERSION >= "2026-11-18"  # 舊版 2026-11-12 的人必須重新同意
+    assert f"版本 {privacy.PRIVACY_VERSION}" in read("privacy.html")
+    assert f"PRIVACY_VERSION = '{privacy.PRIVACY_VERSION}'" in read("js/s2-common.js")
+
+
+def _css_rule(css, selector):
+    m = re.search(re.escape(selector) + r"\s*\{([^}]*)\}", css)
+    assert m, selector
+    return m.group(1)
+
+
+def test_home_and_privacy_show_test_warning_in_large_enough_type():
+    assert WARNING in read("index.html") and WARNING in read("privacy.html")
+    for f in ("index.html", "privacy.html"):
+        assert 'class="test-warning"' in read(f)
+    size = re.search(r"font-size:\s*([\d.]+)(rem|px)", _css_rule(read("css/s2-pages.css"), ".test-warning"))
+    assert size and (float(size.group(1)) * (16 if size.group(2) == "rem" else 1)) >= 14
+
+
+def test_marquee_runs_at_most_5_seconds_once_and_respects_reduced_motion():
+    css = read("css/s2-pages.css")
+    rule = _css_rule(css, ".marquee__track")
+    assert "infinite" not in css  # 沒有任何無限循環的動畫
+    m = re.search(r"animation:\s*marquee\s+([\d.]+)s\b[^;]*?\b1\b[^;]*forwards", rule)
+    assert m and float(m.group(1)) <= 5, rule  # 只跑 1 次、≤ 5 秒、停在最後一格
+    assert "animation-delay" not in rule
+    reduced = css.split("prefers-reduced-motion: reduce")[1]
+    assert "animation: none" in reduced.split("}")[0]
+
+
+@pytest.mark.parametrize("f", PAGES)
+def test_supabase_js_is_served_by_the_project_not_a_cdn(f):
+    t = read(f)
+    assert "cdn.jsdelivr.net" not in t and "unpkg.com" not in t and "cdnjs" not in t
+    assert t.count('<script src="vendor/supabase-js-2.45.4.umd.js"></script>') == 1
+    assert t.index("js/config.js") < t.index("vendor/supabase-js") < t.index("js/auth.js")
+
+
+def test_vendored_supabase_js_exists_and_has_license_and_hash_note():
+    js = FRONT / "vendor" / "supabase-js-2.45.4.umd.js"
+    assert js.stat().st_size > 50_000 and b"createClient" in js.read_bytes()
+    assert (FRONT / "vendor" / "supabase-js-LICENSE.txt").exists()
+    note = (FRONT / "vendor" / "README.md").read_text(encoding="utf-8")
+    assert "2.45.4" in note and re.search(r"[0-9a-f]{64}", note)
+
+
+def test_committed_config_has_only_placeholders_and_loads_local_config():
+    t = read("js/config.js")
+    assert re.search(r'SUPABASE_URL:\s*""', t) and re.search(r'SUPABASE_ANON_KEY:\s*""', t)
+    assert not re.search(r"eyJ[A-Za-z0-9_\-]{8,}\.", t) and not re.search(r"https://(?!x+\.)[a-z0-9]+\.supabase\.co", t)  # 說明文字裡的 xxxx 範例不算
+    assert "config.local.js" in t and "__APP_CONFIG_LOCAL_REQUESTED__" in t  # 載入本機設定，且有防止循環載入
+
+
+def test_local_config_is_ignored_and_not_tracked():
+    ignore = (ROOT / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert "frontend/js/config.local.js" in [line.strip() for line in ignore]
+    if shutil.which("git"):
+        r = subprocess.run(["git", "ls-files", "frontend/js"], cwd=ROOT, capture_output=True, text=True)
+        if r.returncode == 0:
+            assert "config.local.js" not in r.stdout
+
+
+def test_pages_show_a_not_configured_notice_without_innerhtml():
+    t = read("js/s2-common.js")
+    assert "尚未設定登入服務" in t and "config.local.js" in t and "isConfigured()" in t
+    assert "innerHTML" not in t
