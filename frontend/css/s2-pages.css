@@ -17,19 +17,23 @@
  .s-file{top:0;left:0}.s-yellow{top:130px;right:0}.s-pink{top:240px;left:8%}
  .stepcards{grid-template-columns:repeat(5,1fr)}
 }
-/* ===== 跑馬燈（可暫停；減少動態時改為靜態換行） ===== */
+/* ===== 跑馬燈：只自動跑一次（4 秒，≤ 5 秒）就停住，不循環，也不需要暫停按鈕（契約 §12、WCAG 2.2.2）。
+   軌道由 4 組「1–5」組成，位移 25% 剛好是一組，所以停住時的畫面與起點接得上。
+   減少動態（prefers-reduced-motion）時完全不動、改為靜態換行。 ===== */
 .marquee { position: relative; overflow: hidden; background: var(--ink); color: var(--yellow); border-block: var(--bw) solid var(--ink); }
-.marquee__track { display: flex; width: max-content; animation: marquee 32s linear infinite; }
+.marquee__track { display: flex; width: max-content; animation: marquee 4s ease-in-out 1 forwards; }
 .marquee__group { display: flex; flex: none; align-items: center; }
 .marquee__item { padding: var(--s3) var(--s4); font-size: var(--fs-md); font-weight: var(--fw-black); white-space: nowrap; }
 .marquee__item::after { content: "✦"; margin-left: var(--s4); }
-.marquee:hover .marquee__track, .marquee.is-paused .marquee__track { animation-play-state: paused; }
-.marquee__pause { position: absolute; right: var(--s2); top: 50%; transform: translateY(-50%); z-index: 1; min-height: var(--tap); padding: 0 var(--s3); font: inherit; font-size: var(--fs-sm); font-weight: var(--fw-bold); color: var(--ink); background: var(--yellow); border: var(--bw-thin) solid var(--surface); cursor: pointer; }
-@keyframes marquee { to { transform: translateX(-50%); } }
+@keyframes marquee { to { transform: translateX(-25%); } }
 @media (prefers-reduced-motion: reduce) {
   .marquee__track { animation: none !important; width: auto; flex-wrap: wrap; }
-  .marquee__group[aria-hidden="true"], .marquee__pause { display: none; }
+  .marquee__group[aria-hidden="true"] { display: none; }
 }
+
+/* ===== 測試版本警告（首頁、隱私頁）：顯眼，字級 ≥ 14px（契約 §10-11）===== */
+.test-warning{margin:var(--s4) 0;padding:var(--s3) var(--s4);border:var(--bw) solid var(--ink);background:var(--yellow);color:var(--ink);font-size:1rem;font-weight:var(--fw-bold)}
+.test-warning strong{display:block;font-size:var(--fs-md)}
 
 /* ===== 帳號／隱私／設定頁 ===== */
 .page-narrow{max-width:560px;margin-inline:auto}
@@ -57,5 +61,5 @@
 .account-nav .nav-link{display:inline-flex;align-items:center;min-height:var(--tap)}
 @media (max-width:479px){.account-nav .nav-link[href="privacy.html"]{display:none}} /* 頁尾仍有隱私說明連結 */
 
-/* 跑馬燈：不顯示暫停按鈕（滑鼠移上仍會暫停；prefers-reduced-motion 時仍為靜態） */
+/* 跑馬燈沒有暫停按鈕（動畫只跑一次就停）；index.html 裡殘留的按鈕保持隱藏，確認 js/ui.js 沒有用到它之後可以刪掉 */
 .marquee__pause{display:none!important}

@@ -1,3 +1,5 @@
+import time
+
 import anthropic
 import httpx
 import pytest
@@ -35,9 +37,10 @@ class _Stub:
         self.messages = _Messages(outcomes)
 
 
-def _client(outcomes, retries=1):
+def _client(outcomes, retries=1, sleeps=None):
     stub = _Stub(outcomes)
-    return AnthropicLLMClient("k", "model-x", client=stub, retries=retries, sleep=lambda s: None, max_tokens=123), stub
+    sleep = sleeps.append if sleeps is not None else (lambda s: None)
+    return AnthropicLLMClient("k", "model-x", client=stub, retries=retries, sleep=sleep, max_tokens=123), stub
 
 
 def test_complete_uses_configured_model_and_returns_text():
@@ -94,3 +97,39 @@ def test_fake_client_is_injectable_and_can_fail():
     with pytest.raises(LLMError):
         f.complete("s", "u")
     assert len(f.calls) == 2
+
+
+# ---- S2b 任務 B：Anthropic 路徑也遵守重試與總時限 ----
+def _status_error(cls, code):
+    return cls("x", response=httpx.Response(code, request=_REQ), body=None)
+
+
+def test_rate_limit_retried_twice_with_backoff():
+    sleeps = []
+    c, stub = _client([_status_error(anthropic.RateLimitError, 429)] * 3, retries=2, sleeps=sleeps)
+    with pytest.raises(LLMError):
+        c.complete("s", PROMPT)
+    assert len(stub.messages.kwargs) == 3 and sleeps == [1.0, 3.0]
+
+
+def test_auth_error_not_retried():
+    sleeps = []
+    c, stub = _client([_status_error(anthropic.AuthenticationError, 401)], retries=2, sleeps=sleeps)
+    with pytest.raises(LLMError):
+        c.complete("s", PROMPT)
+    assert len(stub.messages.kwargs) == 1 and sleeps == []
+
+
+def test_expired_deadline_makes_no_call():
+    c, stub = _client([_Resp(_Block("x"))])
+    with pytest.raises(LLMTimeoutError):
+        c.complete("s", "u", deadline=time.monotonic() - 1)
+    assert stub.messages.kwargs == []
+
+
+def test_request_timeout_follows_deadline():
+    c, stub = _client([_Resp(_Block("x")), _Resp(_Block("y"))])
+    c.complete("s", "u")
+    c.complete("s", "u", deadline=time.monotonic() + 30)
+    assert "timeout" not in stub.messages.kwargs[0]
+    assert 29 < stub.messages.kwargs[1]["timeout"] <= 30

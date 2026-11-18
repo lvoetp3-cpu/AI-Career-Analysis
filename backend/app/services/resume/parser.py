@@ -2,6 +2,7 @@
 import json
 import logging
 import re
+import time
 from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
@@ -32,7 +33,7 @@ SYSTEM_PROMPT = """你是履歷資料擷取器。請把 <resume> 標籤內的履
 
 
 class LLMClient(Protocol):
-    def complete(self, system: str, user: str) -> str: ...
+    def complete(self, system: str, user: str) -> str: ...  # 有 deadline 時會多帶 deadline= 關鍵字參數
 
 
 @lru_cache(maxsize=1)
@@ -82,14 +83,19 @@ def schema_errors(data) -> list[str]:
     return [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message[:140]}" for e in errs[:8]]
 
 
-def structure_resume(text: str, llm: LLMClient) -> tuple[dict, int, list[str]]:
-    """回傳 (資料, 嘗試次數, 處理記錄)。LLM 呼叫失敗直接 LLM_ERROR（core/llm.py 已含重試）；Schema 不合則附錯誤摘要重試一次。"""
+def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -> tuple[dict, int, list[str]]:
+    """回傳 (資料, 嘗試次數, 處理記錄)。LLM 呼叫失敗直接 LLM_ERROR（core/llm.py 已含重試）；Schema 不合則附錯誤摘要重試一次。
+    deadline（time.monotonic() 的絕對時間）讓兩次呼叫共用同一個總時限：已過期就不再呼叫，回 LLM_ERROR。
+    沒傳 deadline 時行為與舊版相同（呼叫 llm.complete 時不帶 deadline 參數）。"""
     user = f"<resume>\n{text}\n</resume>\n\n請依 Schema 輸出 JSON。Schema：\n{_schema_text()}"
     problem = ""
     for attempt in (1, 2):
         prompt = user if not problem else f"{user}\n\n上一次輸出有以下問題，請修正後重新輸出完整 JSON：\n{problem}"
+        if deadline is not None and time.monotonic() >= deadline:
+            log.warning("deadline_exceeded attempt=%d", attempt)
+            raise ParseError("LLM_ERROR")
         try:
-            raw = llm.complete(SYSTEM_PROMPT, prompt)
+            raw = llm.complete(SYSTEM_PROMPT, prompt) if deadline is None else llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline)
         except Exception:
             log.warning("llm_call_failed attempt=%d", attempt)
             raise ParseError("LLM_ERROR")

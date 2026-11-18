@@ -1,5 +1,7 @@
 # --- 機密與環境 ---
 .env
+# 前端的本機設定（真實的 Supabase 網址與公開金鑰），不進版控
+frontend/js/config.local.js
 .env.*
 !.env.example
 

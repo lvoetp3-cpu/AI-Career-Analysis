@@ -1,4 +1,4 @@
-import copy, json, uuid
+import copy, json, time, uuid
 from pathlib import Path
 import pytest
 from fastapi import FastAPI
@@ -118,3 +118,78 @@ def test_delete_original_file_ok_and_failed():
     rows = {"resume_files": [{"id": "a"}, {"id": "b"}]}
     assert delete_original_file(FakeAdmin(rows), UID, "a") is True and rows["resume_files"][0]["status"] == "deleted"
     assert delete_original_file(FakeAdmin(rows, fail_delete=True), UID, "b") is False and rows["resume_files"][1]["status"] == "delete_failed"
+
+
+# ---- S2b 任務 C：額度只在要呼叫 LLM 時才扣 ----
+def used(c):
+    """目前已扣的額度總數（讀測試用的記憶體計數）。"""
+    return sum(c.app.state.rate_limiter._store._counts.values())
+
+
+def test_local_validation_failures_do_not_consume_quota():
+    c, rows, admin = make_app(FakeLLMClient([json.dumps(FIX)]), limit=1)
+    bad = [(b"hello", 400), (b"%PDF" + b"0" * (5 * 1024 * 1024 + 1), 400),
+           (make_pdf(encrypt=True), 400), (make_pdf(blank=True, link=False), 422)]
+    for data, status in bad * 2:  # 反覆失敗也不會耗盡額度
+        assert post(c, data).status_code == status
+    assert used(c) == 0
+    assert len(rows["resume_files"]) == 8 and all(r["status"] == "failed" for r in rows["resume_files"])
+    assert not admin.files
+    assert post(c, make_pdf()).status_code == 200  # 額度還在：limit=1 的這一次可以用
+    assert used(c) == 1
+
+
+def test_valid_file_consumes_exactly_one_quota_even_with_schema_retry_or_llm_error():
+    from app.core.llm import LLMError
+    c, *_ = make_app(FakeLLMClient(["APPROVED", json.dumps(FIX)]))  # 第一次 Schema 不符、重試成功：兩次 LLM、一次額度
+    assert post(c, make_pdf()).status_code == 200 and used(c) == 1
+    c2, *_ = make_app(FakeLLMClient([LLMError()]))  # 呼叫了 LLM 才失敗：額度照扣
+    assert post(c2, make_pdf()).status_code == 502 and used(c2) == 1
+
+
+def test_rate_limited_after_local_validation_discards_file_and_never_calls_llm():
+    llm = FakeLLMClient([json.dumps(FIX)])
+    c, rows, admin = make_app(llm, limit=1)
+    ok = post(c, make_pdf()); assert ok.status_code == 200
+    r = post(c, make_pdf())
+    assert r.status_code == 429 and r.json()["error"]["code"] == "RATE_LIMITED"
+    assert len(llm.calls) == 1 and used(c) == 1
+    assert rows["resume_files"][1]["status"] == "failed" and rows["resume_files"][1]["error_code"] == "RATE_LIMITED"
+    assert list(admin.files) == [ok.json()["resume_id"]]  # 被限流的那份原檔已丟棄
+
+
+def test_invalid_file_still_needs_consent_but_not_quota():
+    c, rows, _ = make_app(FakeLLMClient([]), consented=False)
+    assert post(c, b"hello").json()["error"]["code"] == "CONSENT_REQUIRED"
+    assert "resume_files" not in rows and used(c) == 0
+
+
+# ---- S2b 任務 C：總時限 90 秒 ----
+def test_total_deadline_is_90_seconds_and_shared_by_both_calls():
+    from app.routers import resumes as mod
+    assert mod.PARSE_TOTAL_SECONDS == 90
+    llm = FakeLLMClient(["APPROVED", json.dumps(FIX)])
+    c, *_ = make_app(llm)
+    t0 = time.monotonic()
+    assert post(c, make_pdf()).status_code == 200
+    d1, d2 = llm.deadlines
+    assert d1 is not None and d1 == d2
+    assert 85 < d1 - t0 <= 91  # 從請求開始起算約 90 秒
+
+
+def test_deadline_exceeded_returns_llm_error_and_discards_original(monkeypatch):
+    from app.routers import resumes as mod
+    monkeypatch.setattr(mod, "PARSE_TOTAL_SECONDS", 0.1)
+
+    class SlowLLM(FakeLLMClient):
+        def complete(self, system, user, *, deadline=None):
+            time.sleep(0.25)  # 第一次呼叫就用完時限，且回傳的內容不合 Schema
+            return super().complete(system, user, deadline=deadline)
+
+    llm = SlowLLM(["APPROVED", json.dumps(FIX)])
+    c, rows, admin = make_app(llm)
+    r = post(c, make_pdf())
+    assert r.status_code == 502 and r.json()["error"]["code"] == "LLM_ERROR"
+    assert len(llm.calls) == 1  # 時限已過，不做第二次呼叫
+    assert rows["resume_files"][0]["status"] == "failed" and rows["resume_files"][0]["error_code"] == "LLM_ERROR"
+    assert not admin.files and "resume_profiles" not in rows

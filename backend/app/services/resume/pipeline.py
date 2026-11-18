@@ -1,5 +1,6 @@
 """解析流程總入口（純函式；不碰資料庫與儲存，由路由層負責）。"""
 from dataclasses import dataclass, field
+from typing import Callable
 
 from .errors import ParseError
 from .namemask import mask_names, parse_variants
@@ -31,11 +32,23 @@ def prepare_text(text: str, links: list[str], name_raw: str | None) -> tuple[str
     return safe, umap, counts
 
 
-def run_parse(pdf_bytes: bytes, llm: LLMClient, name_variants: str | None = None) -> ParseOutcome:
+def run_parse(
+    pdf_bytes: bytes,
+    llm: LLMClient,
+    name_variants: str | None = None,
+    *,
+    deadline: float | None = None,
+    before_llm: Callable[[], None] | None = None,
+) -> ParseOutcome:
+    """deadline：整個流程（含 Schema 不符後的第二次呼叫）共用的總時限，time.monotonic() 的絕對時間。
+    before_llm：本機驗證（格式、大小、加密、頁數、是否有文字）全部通過後、第一次呼叫 LLM 之前執行一次；
+    路由層用它來扣每日額度，所以本機驗證不通過的檔案不會扣額度。它丟出的例外（如 RATE_LIMITED）不會被吞掉。"""
     try:
         ex = extract(pdf_bytes)
         safe, umap, counts = prepare_text(ex.text, ex.links, name_variants)
-        profile, attempts, n0 = structure_resume(safe, llm)
+        if before_llm is not None:
+            before_llm()
+        profile, attempts, n0 = structure_resume(safe, llm, deadline)
         profile, n1 = restore_urls(profile, umap)
         n2 = prune_dangling(profile)
         if schema_errors(profile):  # 還原後仍須合 Schema
