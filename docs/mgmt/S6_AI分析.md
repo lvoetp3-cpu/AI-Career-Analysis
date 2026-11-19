@@ -41,6 +41,9 @@ docs/00_總管理與共用契約.md、analysis_result.schema.json、resume_profi
 - 成功後導向 `report.html?id=…`。
 - 使用者重新整理頁面時，不得重複建立分析（以進行中的 run 或結果為準）。
 
+## 前端載入規則（契約 §12）
+每個需要登入的頁面，script 順序固定為 `js/config.js` → `vendor/supabase-js-2.45.4.umd.js` → `js/auth.js`；不得從 CDN 載入 supabase-js。
+
 ## 不做
 報告頁、歷史清單、匯出。
 

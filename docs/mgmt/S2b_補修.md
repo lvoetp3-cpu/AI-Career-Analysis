@@ -1,10 +1,20 @@
 # 分站 S2b：補修站（S1／S2／S3 留下的小問題，S4 之前或之後皆可，S9 之前必須完成）
 
+> **狀態：S2b 已完成並合併（歷史紀錄，勿再使用）。** 實際成果見 `docs/handoff/S2b.md`。
+
 ## 你的角色
 你負責修補前幾站留下的小問題，範圍明確、每項都有驗收。共用規則見 `docs/00_總管理與共用契約.md`（v0.5）。
 
-## 本站暫時擁有的檔案（只限於下列各任務所需）
-`frontend/index.html`、`frontend/privacy.html`、`frontend/js/config.js`、`frontend/js/s2-common.js`、`backend/app/services/s2/privacy.py`、`.gitignore`、`backend/app/core/llm.py`、`.env.example`、`backend/app/routers/resumes.py` 與 `backend/app/services/resume/` 中與任務 C 直接相關的程式碼。
+## 附檔（開 session 時附上；讀得到專案資料夾就先讀這些）
+- 共用：`docs/00_總管理與共用契約.md`（v0.5）、`docs/handoff/S0.md`、`S2.md`、`S3.md`
+- 任務 A：`frontend/` 的 `index.html`、`privacy.html`、`login.html`、`register.html`、`settings.html`、`css/s2-pages.css`、`js/s2-common.js`、`js/auth.js`；**已提交的佔位版 `js/config.js`**（不要附你電腦上帶真實設定的那份）；`backend/app/services/s2/privacy.py`、`backend/tests/s2/test_s2.py`；`.gitignore`；`scripts/check_no_secrets.py`、`backend/tests/s0/test_check_no_secrets.py`
+- 任務 B：`backend/app/core/llm.py`、`backend/app/core/config.py`、`.env.example`、`backend/tests/s0/` 中與 llm、config 有關的測試
+- 任務 C：`backend/app/routers/resumes.py`、`backend/app/services/resume/` 整個資料夾、`backend/tests/resume/` 整個資料夾、`backend/app/core/ratelimit.py`
+
+## 本站暫時擁有的檔案（只限於下列各任務所需，其餘一律不得修改）
+- 任務 A：上列「任務 A」的所有檔案，另含 `frontend/js/config.local.js`（新增）與 `frontend/vendor/`（若選擇本地提供 supabase-js）
+- 任務 B：`backend/app/core/llm.py`、`backend/app/core/config.py`、`.env.example`、`backend/tests/s0/` 中與 llm、config 相關的測試
+- 任務 C：`backend/app/routers/resumes.py`、`backend/app/services/resume/` 與 `backend/tests/resume/` 中與額度、總時限直接相關的程式與測試
 
 ## 工作環境與提交規則
 - 工作目錄為專案根目錄；Windows；分支 `s2b-fixes`（從最新 `main` 開出）；不得直接提交到 `main`、不得 force push。
@@ -14,10 +24,10 @@
 - 先讀 `docs/handoff/S0.md`、`S2.md`、`S3.md`；讀不到請我貼上，不要猜。
 
 ## 任務 A：隱私與前端小修（S1／S2）
-1. **隱私說明頁**：寫出實際供應商（Google Gemini）與「目前使用免費額度，送出的內容可能被供應商用於改善產品並由人工審閱」；新增警告「這是測試版本，請勿上傳含真實個資的履歷」；**如實列出解析階段送出的內容**：履歷全文（已遮蔽電話、Email、住址、身分證字號與個資標籤行；網址換成代號；姓名依你選填的寫法遮蔽），其中仍包含公司名稱、學校名稱、專案與自傳內容；寫入「可選填姓名以便遮蔽，不會儲存」；升 `PRIVACY_VERSION`（後端與前端各一處，測試比對）。
+1. **隱私說明頁**（`privacy.html`）：寫出實際供應商（Google Gemini）與「目前使用免費額度，送出的內容可能被供應商用於改善產品並由人工審閱」；新增警告「這是測試版本，請勿上傳含真實個資的履歷」；**如實列出解析階段送出的內容**：履歷全文（已遮蔽電話、Email、住址、身分證字號與個資標籤行；網址換成代號；姓名依你選填的寫法遮蔽），其中仍包含公司名稱、學校名稱、專案與自傳內容；寫入「可選填姓名以便遮蔽，不會儲存」；升 `PRIVACY_VERSION`（後端與前端各一處，測試比對）。
 2. **首頁**：加上同樣的警告文字（顯眼，字級 ≥ 14px）。
-3. **跑馬燈**：自動動畫總時長 ≤ 5 秒後靜止；尊重 `prefers-reduced-motion`；不需要暫停按鈕。
-4. **supabase-js**：目前從 CDN 載入固定版本且沒有完整性檢查。二擇一：加 `integrity` 與 `crossorigin`（需實際計算 SRI 雜湊，算不出來就不要猜），或把檔案放進 `frontend/vendor/` 由專案自己提供（優先）。
+3. **跑馬燈**（`index.html` 與 `css/s2-pages.css`）：自動動畫總時長 ≤ 5 秒後靜止；尊重 `prefers-reduced-motion`；不需要暫停按鈕。
+4. **supabase-js**（`index`、`login`、`register`、`settings`、`privacy` 各頁凡有載入者）：目前從 CDN 載入固定版本且沒有完整性檢查。二擇一：加 `integrity` 與 `crossorigin`（需實際計算 SRI 雜湊，算不出來就不要猜），或把檔案放進 `frontend/vendor/` 由專案自己提供（優先）。
 5. **config.js 改版**：`frontend/js/config.js` 只放佔位值並進版控；真實值放 `frontend/js/config.local.js`（加入 `.gitignore`），網頁在載入 `config.js` 之後載入 `config.local.js`（不存在時不報錯，只顯示「尚未設定」提示）。提供「使用者要做的 Windows 步驟」（複製真實值到 `config.local.js`、取消目前的 `skip-worktree`：`git update-index --no-skip-worktree frontend/js/config.js`），每步附「應該看到什麼」。
 
 6. **`test_repo_itself_is_clean`（S0 的 `tests/s0/test_check_no_secrets.py`）改讀「已追蹤的內容」**：目前它讀的是工作目錄裡的檔案，使用者本機放了真實的 `config.js` 時會誤報（JWT 樣式、金鑰環境變數被填了值）。改成用 `git show :<路徑>`（暫存區內容）或 `git cat-file` 讀取已追蹤檔案的內容，工作目錄的本機修改不應影響結果；並新增一個測試：把真實樣式的值只寫在工作目錄、不寫進暫存區時，測試仍通過；寫進暫存區時，測試失敗。
