@@ -2,7 +2,7 @@
 (function () {
   'use strict';
   var MAX_BYTES = 5 * 1024 * 1024;
-  var REDIRECT_TO_REVIEW = false; // S4 的 review.html 完成後改成 true
+  var REDIRECT_TO_REVIEW = true;  // review.html 已完成（S4）
 
   var $ = function (id) { return document.getElementById(id); };
   var dz = $('dropzone'), input = $('file-input'), btn = $('submit-btn');
@@ -49,6 +49,19 @@
     if (f) { try { var dt = new DataTransfer(); dt.items.add(f); input.files = dt.files; } catch (x) { /* 舊瀏覽器 */ } pick(f); }
   });
 
+  // 逾時後後端可能仍在處理：問一下有沒有新的草稿，有就直接去確認頁（S4）
+  function checkResult(ev) {
+    var cb = ev.currentTarget, none = '尚未產生結果，請重新上傳。';
+    cb.disabled = true;
+    window.Api.get('/profiles/latest').then(function (res) {
+      if (res && res.status === 'draft') { location.href = 'review.html'; return; }
+      $('error-msg').textContent = none; cb.disabled = false;
+    }, function (err) {
+      $('error-msg').textContent = (err && err.code === 'NOT_FOUND') ? none : window.Api.friendlyMessage(err);
+      cb.disabled = false;
+    });
+  }
+
   function showError(err) {
     var code = err && err.code;
     var m = MSG[code];
@@ -57,6 +70,13 @@
     $('error-msg').textContent = m ? m[1] : window.Api.friendlyMessage(err);
     show('error-link', code === 'CONSENT_REQUIRED');
     show('error-box', true);
+    var old = $('check-result-btn'); if (old) old.remove();
+    if (code === 'TIMEOUT') {   // 按鈕用原生 DOM 建立（本頁沒有載入 ui.js）
+      var cb = document.createElement('button');
+      cb.type = 'button'; cb.id = 'check-result-btn'; cb.className = 'btn btn--secondary'; cb.textContent = '檢查結果';
+      cb.addEventListener('click', checkResult);
+      $('error-box').querySelector('.u-actions').appendChild(cb);
+    }
     if (code === 'CONSENT_REQUIRED') { setTimeout(function () { location.href = 'privacy.html'; }, 2500); }
   }
 
