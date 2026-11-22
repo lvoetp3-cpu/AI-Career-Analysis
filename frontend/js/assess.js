@@ -1,4 +1,5 @@
 /* S5：技能自評與求職偏好。動態內容一律用文字節點（UI.el），不用字串拼 HTML。
+   登入：必須先 Auth.requireLogin() 通過才呼叫 API（api.js 取 token 時不會等待）。
    資料來源：GET /api/profiles/latest（已確認的履歷）→ PUT /api/career-inputs。
    不依賴 S4 的缺漏旗標、也不顯示履歷年資原文；自評與履歷證據分開呈現。 */
 (function () {
@@ -41,7 +42,24 @@
 
   function setStatus(msg) { $('as-status').textContent = msg || ''; }
 
-  /* ---------- 載入 ---------- */
+  /* ---------- 啟動：先等登入就緒，才呼叫任何 API（做法同 review.js） ---------- */
+  function start() {
+    $('editor').hidden = true; $('as-bar').hidden = true;
+    const A = window.Auth;
+    if (!A || typeof A.requireLogin !== 'function') {   // auth.js 沒載入：不送任何請求
+      UI.renderState($('state'), 'error', { title: '登入功能沒有載入', message: '請重新整理頁面；如果還是這樣，請回到登入頁。', actionText: '重新整理', onAction: () => location.reload() });
+      return;
+    }
+    UI.renderState($('state'), 'loading', { title: '正在確認登入狀態' });
+    A.requireLogin().then((ok) => {
+      if (ok) load();   // 沒登入時 requireLogin 會自己導向登入頁，這裡不呼叫 API
+      else UI.renderState($('state'), 'empty', { title: '需要先登入', message: '登入後才能做自評。', actionText: '前往登入', onAction: () => { location.href = 'login.html'; } });
+    }, () => {
+      UI.renderState($('state'), 'error', { title: '確認不了登入狀態', message: '請再試一次。', actionText: '重新載入', onAction: start });
+    });
+  }
+
+  /* ---------- 載入（只能由 start() 在登入就緒後呼叫） ---------- */
   function load() {
     $('editor').hidden = true; $('as-bar').hidden = true;
     UI.renderState($('state'), 'loading', { title: '正在讀取你確認過的履歷' });
@@ -49,7 +67,7 @@
       if (err && err.code === 'NOT_FOUND') {
         UI.renderState($('state'), 'empty', { title: '還沒有履歷', message: '請先上傳並確認履歷，再回來做自評。', actionText: '前往上傳', onAction: () => { location.href = UPLOAD_PAGE; } });
       } else {
-        UI.renderState($('state'), 'error', { title: '讀不到你的履歷', message: Api.friendlyMessage(err), actionText: '重新載入', onAction: load });
+        UI.renderState($('state'), 'error', { title: '讀不到你的履歷', message: Api.friendlyMessage(err), actionText: '重新載入', onAction: start });
       }
     });
   }
@@ -330,6 +348,9 @@
     };
     setBusy(true);
     Api.put('/career-inputs', payload).then((res) => {
+      if (!res || typeof res.career_input_id !== 'string' || !res.career_input_id) {   // 200 但沒有編號：不導向
+        setBusy(false); UI.toast('儲存結果不完整，請再按一次「下一步」。', { type: 'error' }); return;
+      }
       location.href = NEXT_PAGE + '?career_input_id=' + encodeURIComponent(res.career_input_id);
     }, (err) => {
       setBusy(false);
@@ -343,5 +364,5 @@
   $('btn-add').addEventListener('click', addSkill);
   $('add-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill(); } });
   $('btn-next').addEventListener('click', submit);
-  load();
+  start();
 })();

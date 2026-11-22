@@ -25,7 +25,7 @@
 
 ## 前端
 - `frontend/assess.html` ＋ `js/assess.js` ＋ `css/assess.css`；腳本順序 config → supabase-js → auth → api → ui → assess。
-- 進入條件：`GET /api/profiles/latest` 回 `status=confirmed`；否則顯示空白／導向 `review.html`、`upload.html`。
+- 進入條件：先 `Auth.requireLogin()` 通過（沒通過不呼叫任何 API），再 `GET /api/profiles/latest` 回 `status=confirmed`；否則顯示空白／導向 `review.html`、`upload.html`。
 - 完成後導向 `analyzing.html?career_input_id=<uuid>`（`assess.js` 檔頭 `NEXT_PAGE` 常數）。
 - 等級說明（逐字）：1 了解概念、需指導；2 能完成基礎任務；3 能獨立完成常見任務；4 能處理複雜問題並改善流程；5 能主導、設計方法並指導他人。
 
