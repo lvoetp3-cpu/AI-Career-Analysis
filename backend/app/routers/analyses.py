@@ -10,6 +10,7 @@ from app.core.errors import AppError, ErrorCode
 from app.core.llm import LLMClient, deadline_in, get_llm
 from app.core.ratelimit import KIND_ANALYSIS
 from app.services.analysis.result import generate, snapshot_for
+from app.services.report import evidence_labels
 from app.services.s2.privacy import consent_required
 
 router = APIRouter(prefix="/api/analyses", tags=["analyses"])
@@ -122,4 +123,10 @@ def get_analysis(analysis_id: UUID, db: Db = Depends(get_db)):
     row = db.select_one(_TABLE, filters={"id": str(analysis_id)})
     if row is None:
         raise AppError(ErrorCode.NOT_FOUND)
-    return {**_response(row), "created_at": row["started_at"]}
+    result = row["result_json"] or {}
+    return {
+        **_response(row),
+        "created_at": row["started_at"],
+        "career_input_id": row.get("career_input_id"),
+        "evidence_labels": evidence_labels(result, row.get("input_snapshot") or {}),
+    }
