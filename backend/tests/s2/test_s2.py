@@ -116,7 +116,7 @@ def test_privacy_page_matches_contract():
     for item in ["姓名", "性別", "年齡／生日", "役別", "婚姻／家庭", "照片", "電話", "Email", "住址",
                  "身分證字號", "國籍", "宗教", "健康狀況", "就業狀態", "交通工具", "聯絡時段"]:
         assert f"<li>{item}</li>" in t, item
-    assert "Google（Gemini）" in t and "姓名無法可靠遮蔽" in t and "立即刪除" in t
+    assert "Google（Gemini）" in t and "姓名無法可靠遮蔽" in t and "再按「確認並繼續」重試" in t
     assert privacy.PRIVACY_VERSION in t
 
 
@@ -126,7 +126,7 @@ def test_frontend_privacy_version_matches_backend():
 
 def test_index_page_rules():
     t = read("index.html")
-    assert "履歷文字會傳給 AI 供應商做分析；你確認資料後，原始檔案會立即刪除；你可以隨時刪除全部資料。" in t
+    assert "履歷文字會傳給 AI 供應商處理；系統在確認時刪除原始檔案，若失敗可重試；你可以隨時刪除全部資料。" in t
     assert "不是職缺保證" in t
     assert not re.search(r"\d+\s*%", re.sub(r'style="[^"]*"', "", t))  # 示意卡不得有百分比分數（§10.9）
     assert "font-size:1rem" in read("css/s2-pages.css").split(".site-footer p{")[1].split("}")[0]

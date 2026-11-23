@@ -63,6 +63,7 @@
 
   function currentFile() {
     var p = location.pathname.split('/').pop();
+    if (p === 'report.html' || p === 'analyzing.html') return p + location.search;
     return /^[a-z_]+\.html$/.test(p) ? p : 'index.html';
   }
 
