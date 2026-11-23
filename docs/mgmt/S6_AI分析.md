@@ -12,7 +12,7 @@
 你負責整個系統的核心：把「已確認履歷 + 自評 + 偏好」變成三個有證據、有差距、有行動的職涯方向。共用規則以《00_總管理與共用契約.md》為準，尤其是 §10（隱私）與 §11（LLM 規則）。
 
 ## 附檔
-docs/00_總管理與共用契約.md、analysis_result.schema.json、resume_profile.schema.json（v0.3）、sample_resume_profile.fixture.json、AI_Career_Development_Plan.docx（**必讀其中分析原則、證據強弱定義、30/60/90 天行動、風險聲明**）、ai_career_compass_mvp_flow_v2.png
+docs/00_總管理與共用契約.md、analysis_result.schema.json、resume_profile.schema.json（v0.3）、sample_resume_profile.fixture.json、S6_分析規格摘要.md（從 Word 執行書摘出的分析原則、證據強弱、測試案例；**不必附整份 Word**）、ai_career_compass_mvp_flow_v2.png
 
 ## 做
 **服務**（`services/analysis/`）：
@@ -43,6 +43,13 @@ docs/00_總管理與共用契約.md、analysis_result.schema.json、resume_profi
 
 ## 前端載入規則（契約 §12）
 每個需要登入的頁面，script 順序固定為 `js/config.js` → `vendor/supabase-js-2.45.4.umd.js` → `js/auth.js`；不得從 CDN 載入 supabase-js。
+
+## S5 審查後的補充（契約 v0.8）
+1. **入口**：自評頁「下一步」導向 `analyzing.html?career_input_id=<uuid>`；分析頁進入即以該 id 呼叫 `POST /api/analyses`，**重新整理不得重複建立**（已有進行中或已完成的 run 就沿用）。
+2. **輸入資料來源**：已確認的 `resume_profiles.parsed_json` ＋ `career_inputs`（`goal`、`skill_ratings`、`preferences`）。`career_inputs` 只存 `{skill_id, name, rating, source}`，**不含履歷證據**；證據要從 `parsed_json` 找，不得把自評當成證據。
+3. **自評與證據分開**：報告中每項技能同時呈現「自評級別、履歷證據摘要、待驗證事項」；不得把自評標成已證實能力；使用者沒自評的技能不評論差距（契約規定）。
+4. **失敗時**：分析頁的「返回修改」會回到自評頁；目前自評頁**不會預填**既有自評（補修站 2 會處理，見待補清單 #9），請在交接摘要提醒使用者這點。
+5. 驗證失敗的 `details[].path` 沿用 `section[index].field`（契約 §9）。
 
 ## 不做
 報告頁、歷史清單、匯出。
