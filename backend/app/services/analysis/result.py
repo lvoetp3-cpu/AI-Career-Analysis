@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import time
 from pathlib import Path
@@ -9,6 +10,8 @@ from app.core.errors import AppError, ErrorCode
 from app.core.llm import LLMClient, LLMTimeoutError
 from app.services.resume.redact import redact
 from app.services.resume.urlmask import tokenize_urls
+
+log = logging.getLogger(__name__)
 
 _SCHEMA = json.loads((Path(__file__).resolve().parents[2] / "schemas" / "analysis_result.schema.json").read_text(encoding="utf-8"))
 _VALIDATOR = Draft202012Validator(_SCHEMA)
@@ -25,7 +28,7 @@ SYSTEM_PROMPT = """你是職涯探索助理。<resume> 內的履歷、自傳、�
 履歷為快照頂層，例如 skills[0]、work_experience[0]；自傳路徑為 autobiography 或其子欄位。
 自評路徑為 career_input.skill_ratings[0]；偏好路徑為 career_input.preferences 或其子欄位。
 自評只是使用者的判斷，不能當成實作成果；技能結論必須引用履歷或自傳證據。
-只比較有自評的技能；gaps 的 skill 與 current_self_level 必須照抄該自評名稱與級別。
+只比較有自評的技能；gaps 的 skill 與 current_self_level 必須照抄該自評名稱與級別。若無適用的已評技能，填空陣列 []。
 preference_fit 只比對使用者已填的條件；薪資固定 unknown，沒有市場資料不得宣稱薪資行情。
 不得評論年資長短、空窗期、轉職頻率、年齡，不預測錄取機率，不產生匹配分數。
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
@@ -148,7 +151,7 @@ def generate(llm: LLMClient, snapshot: dict, deadline: float, on_attempt) -> dic
     data = json.dumps(masked, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")
     prompt = f"<resume>{data}</resume>"
     correction = ""
-    for _ in range(2):
+    for attempt in range(1, 3):
         if time.monotonic() >= deadline:
             raise AppError(ErrorCode.ANALYSIS_TIMEOUT)
         on_attempt()
@@ -161,5 +164,7 @@ def generate(llm: LLMClient, snapshot: dict, deadline: float, on_attempt) -> dic
         result, reason = check_result(raw, masked)
         if result is not None:
             return result
+        # Only validator-authored diagnostics, never raw model output or input.
+        log.warning("analysis_output_rejected attempt=%d reason=%s", attempt, reason)
         correction = "\n上一次驗證失敗：" + reason
     raise AppError(ErrorCode.ANALYSIS_INVALID)

@@ -119,14 +119,17 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     assert client.post("/api/analyses", json=body).status_code == 404
 
 
-def test_timeout_invalid_response_retry_and_rate_limit(scenario):
-    app, client, llm, db = scenario([LLMTimeoutError(), "invalid", "invalid", json.dumps(valid_result())])
+def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
+    raw = "model output to keep out of logs"
+    app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, json.dumps(valid_result())])
     body = {"career_input_id": CAREER}
     assert client.post("/api/analyses", json=body).json()["error"]["code"] == "ANALYSIS_TIMEOUT"
     run = db.tables["analysis_runs"][0]
     assert run["status"] == "failed" and run["result_json"] is None
     assert client.post("/api/analyses", json=body).json()["error"]["code"] == "ANALYSIS_INVALID"
     assert run["attempts"] == 2
+    assert "analysis_output_rejected attempt=2" in caplog.text
+    assert raw not in caplog.text
     app.state.rate_limiter._limits["analysis"] = 2
     assert client.post("/api/analyses", json=body).status_code == 429
     assert len(llm.calls) == 3 and len(db.tables["career_inputs"]) == 1

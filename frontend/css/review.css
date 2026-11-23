@@ -44,6 +44,7 @@
 /* 底部操作列（手機黏在底部） */
 .rv-bar { position: sticky; bottom: 0; z-index: 5; background: var(--surface); border-top: var(--bw) solid var(--ink); padding: var(--s3) var(--s4) calc(var(--s3) + env(safe-area-inset-bottom, 0px)); display: grid; gap: var(--s2); }
 .rv-bar > * { max-width: 880px; width: 100%; margin-inline: auto; box-sizing: border-box; }
+.rv-bar[hidden] { display: none; }
 .rv-bar__note { margin: 0; font-size: var(--fs-sm); }
 .rv-bar__status { margin: 0; font-size: var(--fs-sm); color: var(--ink-muted); min-height: 1.2em; }
 .rv-bar__status.is-dirty { color: var(--warn); font-weight: var(--fw-bold); }
