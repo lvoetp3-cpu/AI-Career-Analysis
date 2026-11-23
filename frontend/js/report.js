@@ -126,6 +126,7 @@
       const summary = el('summary', { class: 'report-mobile-heading' }, overview(direction));
       const body = el('div', { class: 'report-detail' }, [
         text('h2', direction.rank + '・' + direction.role_name),
+        el('div', { class: 'report-print-overview' }, overview(direction).slice(1)),
         ...directionBody(direction, labels),
       ]);
       const accordion = el('details', { class: 'report-direction' }, [summary, body]);
@@ -162,8 +163,11 @@
       el('a', { class: 'btn btn--secondary', href: sample ? 'index.html' : 'review.html', text: sample ? '返回首頁' : '返回修改履歷' }),
     ]) : null;
 
-    const actions = el('div', { class: 'report-actions' }, ['歷史', '匯出'].map((name) =>
-      el('button', { class: 'btn btn--secondary', type: 'button', disabled: true, text: name + '｜即將提供' })));
+    const actions = el('div', { class: 'report-actions' }, [
+      el('a', { class: 'btn btn--secondary', href: 'history.html', text: '歷史紀錄' }),
+      el('button', { class: 'btn btn--primary', type: 'button', text: '匯出 PDF', onclick: () => window.print() }),
+      text('p', '請在列印視窗選擇「另存為 PDF」。'),
+    ]);
 
     state.replaceChildren();
     content.replaceChildren(tablist, layout, ...(next ? [next] : []), actions);

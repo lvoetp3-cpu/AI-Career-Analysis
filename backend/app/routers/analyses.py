@@ -118,6 +118,28 @@ def create_analysis(
     return _response(completed[0])
 
 
+@router.get("")
+def list_analyses(db: Db = Depends(get_db)):
+    rows = db.select(
+        _TABLE,
+        columns="id,started_at,status,career_input_id,result_json",
+        order="started_at.desc",
+    )
+    return [
+        {
+            "analysis_id": row["id"],
+            "created_at": row["started_at"],
+            "status": row["status"],
+            "career_input_id": row.get("career_input_id"),
+            "directions": [
+                direction["role_name"]
+                for direction in ((row.get("result_json") or {}).get("directions") or [])
+            ] if row["status"] == "succeeded" else [],
+        }
+        for row in rows
+    ]
+
+
 @router.get("/{analysis_id}")
 def get_analysis(analysis_id: UUID, db: Db = Depends(get_db)):
     row = db.select_one(_TABLE, filters={"id": str(analysis_id)})

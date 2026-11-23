@@ -60,3 +60,20 @@
   .report-section, .report-time { break-inside: avoid; }
   #report-content { padding-bottom: 0; }
 }
+.report-actions p { flex-basis: 100%; margin: 0; }
+.report-print-overview { display: none; }
+@media print {
+  @page { size: A4; margin: 14mm; }
+  body { font-size: 10.5pt; line-height: 1.4; background: white; }
+  .container { max-width: none; padding-inline: 0; }
+  .report-hero, .report-next { margin-block: var(--s3); }
+  .report-hero h1 { font-size: 23pt; margin-block: var(--s2); }
+  .report-detail { padding: var(--s2) 0; }
+  .report-detail h2 { font-size: 16pt; margin-bottom: var(--s2); }
+  .report-print-overview { display: block; margin-bottom: var(--s4); }
+  .report-section { break-inside: auto; margin-bottom: var(--s3); }
+  .report-section h3 { font-size: 12pt; margin-bottom: var(--s2); }
+  .report-timeline { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .report-claim, .report-gaps > li { break-inside: avoid; }
+  .report-detail h2, .report-print-overview, .report-section h3 { break-after: avoid; }
+}
