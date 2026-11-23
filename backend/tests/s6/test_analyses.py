@@ -98,6 +98,8 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     assert db.tables["analysis_runs"][0]["attempts"] == 2
     assert llm.deadlines[0] == llm.deadlines[1]
     assert "驗證失敗" in llm.calls[1][1]
+    assert "directions[0].fit_evidence[0].evidence_refs[0].path" in llm.calls[1][1]
+    assert "work_experience[99]" not in llm.calls[1][1]
 
     sent = llm.calls[0][1]
     for private in ("虛構紙飛機商店", "虛構月球學院", "example.test", "private note"):
