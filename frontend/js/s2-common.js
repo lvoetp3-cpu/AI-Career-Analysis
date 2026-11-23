@@ -2,9 +2,6 @@
    只用 textContent 與屬性設定（不插入 HTML 字串）。 */
 (function () {
   'use strict';
-  // 必須與後端 backend/app/services/s2/privacy.py 的 PRIVACY_VERSION 相同（測試會比對）。
-  var PRIVACY_VERSION = '2026-11-23';
-
   function safeNext(raw, fallback) {
     // 只接受同資料夾頁面，以及報告或分析頁需要的 UUID 參數。
     var destination = raw || '';
@@ -43,6 +40,6 @@
     if (t) { e.preventDefault(); Auth.logout(); }
   });
 
-  window.S2 = { PRIVACY_VERSION: PRIVACY_VERSION, safeNext: safeNext, param: param };
+  window.S2 = { safeNext: safeNext, param: param };
   if (window.Auth) Auth.ready.then(function () { applyHeaderState(); showNotConfigured(); });
 })();

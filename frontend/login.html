@@ -48,9 +48,8 @@
   function afterLogin() {
     var next = S2.safeNext(S2.param('next'), 'upload.html');
     // 沒有同意目前版本的隱私說明，就先去同意頁。查詢失敗時也走同意頁（較安全）。
-    Api.get('/consents').then(function (list) {
-      var ok = Array.isArray(list) && list.some(function (c) { return c.consent_type === 'privacy' && c.version === S2.PRIVACY_VERSION; });
-      location.replace(ok ? next : 'privacy.html?next=' + encodeURIComponent(next));
+    Api.get('/consents/current').then(function (current) {
+      location.replace(current.accepted_at ? next : 'privacy.html?next=' + encodeURIComponent(next));
     }, function () { location.replace('privacy.html?next=' + encodeURIComponent(next)); });
   }
   f.addEventListener('submit', function (e) {

@@ -66,7 +66,7 @@
 <h2>如何刪除你的資料</h2>
 <p>登入後到<a href="settings.html">帳號設定</a>，按「刪除我的資料」，輸入「刪除」確認即可。會刪除上列所有資料與檔案；帳號本身（Email 與密碼）會保留，你可以再次使用。</p>
 
-<section class="card" id="consent-card" aria-labelledby="consent-h" style="margin-top:2rem">
+<section class="card" id="consent-card" data-privacy-version="2026-11-23" aria-labelledby="consent-h" style="margin-top:2rem">
  <h2 id="consent-h" style="margin-top:0">同意</h2>
  <div id="state"></div>
  <div id="need-login" hidden><p>請先登入，才能送出同意。</p><a class="btn btn--primary" id="login-link" href="login.html?next=privacy.html">登入 / 註冊</a></div>
@@ -89,6 +89,8 @@
   var f = document.getElementById('f'), go = document.getElementById('go'), state = document.getElementById('state');
   var needLogin = document.getElementById('need-login'), err = document.getElementById('agree-err');
   var next = S2.safeNext(S2.param('next'), 'upload.html');
+  var displayedVersion = document.getElementById('consent-card').dataset.privacyVersion;
+  var currentVersion = null;
   function note(type, text) {
     state.textContent = '';
     var d = document.createElement('div'); d.className = 'alert alert--' + type; d.setAttribute('role', type === 'error' ? 'alert' : 'status');
@@ -98,20 +100,33 @@
   Auth.ready.then(function () {
     if (!Auth.isLoggedIn()) { needLogin.hidden = false; return; }
     UI.renderState(state, 'loading', { title: '讀取中…' });
-    Api.get('/consents').then(function (list) {
+    Api.get('/consents/current').then(function (current) {
       state.textContent = '';
-      var hit = (list || []).filter(function (c) { return c.consent_type === 'privacy' && c.version === S2.PRIVACY_VERSION; })[0];
-      if (hit) {
-        note('success', '你已在 ' + fmt(hit.accepted_at) + ' 同意這個版本的隱私說明。');
+      if (current.version !== displayedVersion) {
+        UI.renderState(state, 'error', {
+          title: '隱私說明版本不一致', message: '請重新載入隱私說明後再繼續。',
+          actionText: '重新載入', onAction: function () { location.reload(); }
+        });
+        return;
+      }
+      currentVersion = current.version;
+      if (current.accepted_at) {
+        note('success', '你已在 ' + fmt(current.accepted_at) + ' 同意這個版本的隱私說明。');
         var a = document.createElement('a'); a.className = 'btn btn--primary'; a.href = next; a.textContent = '繼續'; a.style.marginTop = '1rem'; state.appendChild(a);
       } else { f.hidden = false; }
-    }, function (e) { state.textContent = ''; note('error', Api.friendlyMessage(e)); f.hidden = false; });
+    }, function (e) {
+      UI.renderState(state, 'error', {
+        title: '暫時讀不到同意狀態', message: Api.friendlyMessage(e),
+        actionText: '重新載入', onAction: function () { location.reload(); }
+      });
+    });
   });
   f.addEventListener('submit', function (e) {
     e.preventDefault();
+    if (!currentVersion) return;
     if (!document.getElementById('agree').checked) { err.hidden = false; return; }
     err.hidden = true; go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = '送出中…';
-    Api.post('/consents', { consent_type: 'privacy', version: S2.PRIVACY_VERSION }).then(function () {
+    Api.post('/consents', { consent_type: 'privacy', version: currentVersion }).then(function () {
       location.replace(next);
     }, function (e2) {
       go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = '同意並繼續';

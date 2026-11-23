@@ -121,7 +121,7 @@ def test_privacy_page_matches_contract():
 
 
 def test_frontend_privacy_version_matches_backend():
-    assert f"PRIVACY_VERSION = '{privacy.PRIVACY_VERSION}'" in read("js/s2-common.js")
+    assert f'data-privacy-version="{privacy.PRIVACY_VERSION}"' in read("privacy.html")
 
 
 def test_index_page_rules():
@@ -158,7 +158,7 @@ def test_privacy_page_discloses_provider_plan_and_what_parsing_sends():
 def test_privacy_version_was_bumped_and_matches_everywhere():
     assert privacy.PRIVACY_VERSION >= "2026-11-18"  # 舊版 2026-11-12 的人必須重新同意
     assert f"版本 {privacy.PRIVACY_VERSION}" in read("privacy.html")
-    assert f"PRIVACY_VERSION = '{privacy.PRIVACY_VERSION}'" in read("js/s2-common.js")
+    assert f'data-privacy-version="{privacy.PRIVACY_VERSION}"' in read("privacy.html")
 
 
 def _css_rule(css, selector):

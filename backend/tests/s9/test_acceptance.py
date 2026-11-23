@@ -103,10 +103,23 @@ def test_upload_to_report_history_and_delete(settings, user_a, user_b, caplog):
     name = "虛構人物甲"
     email = "fictional" + chr(64) + "example.test"
     pdf = make_pdf(text=f"姓名：{name}\nEmail：{email}\n" + "虛構風車文具坊，盤點整理與 Python。\n" * 12, link=False)
+    db.tables["consent_records"].append({
+        "id": str(uuid4()), "user_id": user_a, "consent_type": "privacy",
+        "version": "2026-11-18", "accepted_at": "2026-11-20T00:00:00Z",
+    })
     with TestClient(app) as client:
         assert client.get("/api/analyses").status_code == 401
+        assert client.get("/api/consents/current").status_code == 401
+        current = client.get("/api/consents/current", headers=owner)
+        assert current.json() == {"version": PRIVACY_VERSION, "accepted_at": None}
+        assert current.headers["cache-control"] == "no-store"
+        blocked = client.post("/api/resumes", headers=owner,
+                              files={"file": ("fictional.pdf", pdf, "application/pdf")})
+        assert blocked.status_code == 403 and blocked.json()["error"]["code"] == "CONSENT_REQUIRED"
         assert client.post("/api/consents", headers=owner, json={**consent, "version": "old"}).status_code == 422
         assert client.post("/api/consents", headers=owner, json=consent).status_code == 201
+        assert client.get("/api/consents/current", headers=owner).json()["accepted_at"]
+        assert client.get("/api/consents/current", headers=other).json()["accepted_at"] is None
         assert client.post("/api/consents", headers=other, json=consent).status_code == 201
 
         upload = client.post("/api/resumes", headers=owner,

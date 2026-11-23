@@ -9,7 +9,7 @@ from app.services.s2.compat import AppError, ErrorCode, current_user, get_store
 log = logging.getLogger("s2.privacy")
 
 CONSENT_TYPE = "privacy"
-# 必須與 frontend/js/s2-common.js 的 PRIVACY_VERSION 相同。改隱私說明時兩邊一起升版，
+# 必須與 frontend/privacy.html 的 data-privacy-version 相同。改隱私說明時兩邊一起升版，
 # 所有人就會被要求重新同意（require_consent 只認最新版）。
 PRIVACY_VERSION = "2026-11-23"
 

@@ -77,7 +77,6 @@
       cb.addEventListener('click', checkResult);
       $('error-box').querySelector('.u-actions').appendChild(cb);
     }
-    if (code === 'CONSENT_REQUIRED') { setTimeout(function () { location.href = 'privacy.html'; }, 2500); }
   }
 
   function setBusy(on) {
