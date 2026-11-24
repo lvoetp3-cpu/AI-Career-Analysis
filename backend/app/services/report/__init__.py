@@ -3,7 +3,7 @@
 import re
 from urllib.parse import urlsplit
 
-from app.services.analysis.result import resolve_evidence_path
+from app.services.analysis.result import organization_aliases, resolve_evidence_path
 from app.services.resume.redact import redact
 
 _LABELS = {
@@ -33,6 +33,31 @@ _EXCERPT_FIELDS = (
     "title", "name", "company", "school", "headline", "degree", "text",
     "responsibilities", "achievements", "description", "outcomes", "rating",
 )
+_EVIDENCE_MARKER = r"E-[0-9a-f]{12}"
+_EVIDENCE_PARENS = re.compile(
+    rf"[ \t]*[(（\[【]\s*{_EVIDENCE_MARKER}(?:[\s,，、/]+{_EVIDENCE_MARKER})*\s*[)）\]】]",
+    re.IGNORECASE,
+)
+_INLINE_EVIDENCE = re.compile(rf"(?<![a-z0-9_-]){_EVIDENCE_MARKER}(?![a-z0-9_-])", re.IGNORECASE)
+_ORGANIZATION_ALIAS = re.compile(r"(公司|學校)[-－]([0-9]+)")
+
+
+def report_result(result: dict | None, snapshot: dict) -> dict | None:
+    """Present saved reports using readable names and the report's existing evidence links."""
+    names = {alias: name for name, alias in organization_aliases(snapshot).items()}
+
+    def present(value):
+        if isinstance(value, dict):
+            return {key: present(item) for key, item in value.items()}
+        if isinstance(value, list):
+            return [present(item) for item in value]
+        if isinstance(value, str):
+            value = _EVIDENCE_PARENS.sub("", value)
+            value = _INLINE_EVIDENCE.sub("履歷資料", value)
+            return _ORGANIZATION_ALIAS.sub(lambda match: names.get(f"{match[1]}-{match[2]}", match[1]), value)
+        return value
+
+    return present(result)
 
 
 def _item_name(items, index: int, fields: tuple[str, ...]) -> str | None:

@@ -10,7 +10,7 @@ from app.core.errors import AppError, ErrorCode
 from app.core.llm import LLMClient, deadline_in, get_llm
 from app.core.ratelimit import KIND_ANALYSIS
 from app.services.analysis.result import generate, snapshot_for
-from app.services.report import evidence_excerpts, evidence_labels, evidence_links
+from app.services.report import evidence_excerpts, evidence_labels, evidence_links, report_result
 from app.services.s2.privacy import consent_required
 
 router = APIRouter(prefix="/api/analyses", tags=["analyses"])
@@ -83,7 +83,7 @@ def create_analysis(
     # A primary key claims one run atomically across workers, even without a new migration.
     # Changed input or generation rules get a new ID. Existing reports keep their snapshots.
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    run_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-directions/{user_id}/{input_id}/{content}"))
+    run_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-evidence/{user_id}/{input_id}/{content}"))
     initial = {"career_input_id": input_id, "input_snapshot": snapshot, "model": model, "schema_version": "0.1"}
     row, claimed = _claim(db, run_id, initial, model)
     if not claimed:
@@ -150,6 +150,7 @@ def get_analysis(analysis_id: UUID, db: Db = Depends(get_db)):
     labels = evidence_labels(result, snapshot)
     return {
         **_response(row),
+        "result": report_result(row["result_json"], snapshot),
         "created_at": row["started_at"],
         "career_input_id": row.get("career_input_id"),
         "evidence_labels": labels,

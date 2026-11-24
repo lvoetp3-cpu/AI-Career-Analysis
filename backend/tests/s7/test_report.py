@@ -1,10 +1,11 @@
 import json
 from pathlib import Path
+from uuid import uuid4
 
 from jsonschema import Draft202012Validator
 
 from app.services.report import evidence_labels, evidence_links
-from tests.s6.test_analyses import CAREER, model_response, scenario, valid_result
+from tests.s6.test_analyses import CAREER, CAREER_DATA, PROFILE_DATA, model_response, scenario, valid_result
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -34,6 +35,32 @@ def test_legacy_or_unavailable_evidence_uses_category():
     assert evidence_labels(valid_result(), {}) == {"resume": {"work_experience[0].title": "工作經歷"}}
 
 
+def test_saved_report_restores_organizations_and_hides_inline_evidence_ids(scenario):
+    _, client, llm, db = scenario([])
+    result = valid_result()
+    overview = result["career_overview"]
+    overview["assessment"] = "在公司-1執行盤點（E-0ef4714354ad），並運用學校-1的訓練。"
+    overview["first_move"] = "可以依E-f274bbfe80e6整理案例 [E-0ef4714354ad、E-f274bbfe80e6]。"
+    ref = result["directions"][0]["fit_evidence"][0]["evidence_refs"][0]
+    ref["note"] = "曾在公司-1整理表單（E-0ef4714354ad）。"
+    run_id = str(uuid4())
+    db.insert("analysis_runs", {
+        "id": run_id, "status": "succeeded", "career_input_id": CAREER, "started_at": "2026-11-23T00:00:00+00:00",
+        "input_snapshot": {**PROFILE_DATA, "career_input": CAREER_DATA}, "result_json": result,
+    })
+
+    response = client.get(f"/api/analyses/{run_id}")
+    assert response.is_success
+    report = response.json()
+    display = report["result"]["career_overview"]
+    assert display["assessment"] == "在虛構紙飛機商店執行盤點，並運用虛構月球學院的訓練。"
+    assert display["first_move"] == "可以依履歷資料整理案例。"
+    display_ref = report["result"]["directions"][0]["fit_evidence"][0]["evidence_refs"][0]
+    assert display_ref == {**ref, "note": "曾在虛構紙飛機商店整理表單。"}
+    assert "E-0ef4714354ad" in overview["assessment"]
+    assert not llm.calls
+
+
 def test_report_only_links_cited_portfolio_or_projects(scenario):
     result = valid_result()
     result["directions"][0]["fit_evidence"][0]["evidence_refs"].append({"source": "resume", "path": "portfolio[0]"})
@@ -50,14 +77,14 @@ def test_report_only_links_cited_portfolio_or_projects(scenario):
     assert evidence_links(report["evidence_labels"], {"portfolio": [{"url": "javascript:alert(1)"}]}) == {}
 
 
-def test_alternative_directions_have_report_evidence_and_skip_invalid_options(scenario):
+def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(scenario, caplog):
     result = valid_result()
     first = {
         "role_name": "庫存內控助理",
         "transfer": "把盤點經驗用於差異追蹤。",
         "gap": "還需證明能重現差異來源。",
         "validation": "請營運同事只看表格重現一筆盤點差異。",
-        "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities"}],
+        "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities[0]"}],
     }
     second = {
         **first,
@@ -65,6 +92,7 @@ def test_alternative_directions_have_report_evidence_and_skip_invalid_options(sc
         "transfer": "用盤點步驟製作新人操作指南。",
         "gap": "還需驗證是否能讓新人獨立完成作業。",
         "validation": "請新人用模擬資料照指南完成一筆盤點。",
+        "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities[1]"}],
     }
     result["career_overview"]["alternatives"] = [
         first,
@@ -77,14 +105,16 @@ def test_alternative_directions_have_report_evidence_and_skip_invalid_options(sc
     _, client, llm, db = scenario([model_response(result)])
     profile = db.tables["resume_profiles"][0]["parsed_json"]
     profile["job_preferences"] = {"desired_roles": ["資料助理"]}
-    profile["work_experience"][0]["responsibilities"] = ["每週盤點並記錄差異"]
+    profile["work_experience"][0]["responsibilities"] = ["每週盤點並記錄差異", "協助新人理解盤點步驟"]
     db.tables["career_inputs"][0]["preferences"] = {"desired_job_categories": ["採購助理"]}
 
     created = client.post("/api/analyses", json={"career_input_id": CAREER})
     assert created.is_success, created.text
     report = client.get("/api/analyses/" + created.json()["analysis_id"]).json()
     assert report["result"]["career_overview"]["alternatives"] == [first, second]
-    ref_path = "work_experience[0].responsibilities"
+    ref_path = "work_experience[0].responsibilities[0]"
     assert report["evidence_labels"]["resume"][ref_path] == "工作經歷：虛構紙飛機商店"
     assert report["evidence_excerpts"]["resume"][ref_path] == "每週盤點並記錄差異"
+    assert report["evidence_excerpts"]["resume"]["work_experience[0].responsibilities[1]"] == "協助新人理解盤點步驟"
+    assert "analysis_alternatives candidates=6 kept=2" in caplog.text
     assert len(llm.calls) == 1
