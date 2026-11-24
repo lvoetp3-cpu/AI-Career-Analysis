@@ -74,15 +74,17 @@
     ]);
   }
 
-  function alternativeDirections(assessment, labels, excerpts, links) {
+  function alternativeDirections(assessment, comparison, labels, excerpts, links) {
     if (!Array.isArray(assessment.alternatives)) return text('p', assessment.alternative);
-    if (!assessment.alternatives.length) return text('p', '目前的履歷與志願資料不足以支持其他方向。');
-    return el('ul', { class: 'report-claims' }, assessment.alternatives.map((option) =>
+    const options = [...assessment.alternatives, ...(comparison?.fallback_options || [])];
+    if (!options.length) return text('p', '目前的履歷證據不足以比較其他方向。');
+    return el('ul', { class: 'report-claims' }, options.map((option) =>
       el('li', { class: 'report-claim' }, [
         text('h4', option.role_name),
-        el('p', {}, [text('strong', '可轉移經驗'), ' ' + option.transfer]),
-        el('p', {}, [text('strong', '要補的門檻'), ' ' + option.gap]),
-        el('p', {}, [text('strong', '先怎麼驗證'), ' ' + option.validation]),
+        ...(option.transfer ? [el('p', {}, [text('strong', '可轉移經驗'), ' ' + option.transfer])] : []),
+        ...(option.gap ? [el('p', {}, [text('strong', '要補的門檻'), ' ' + option.gap])] : []),
+        ...(option.validation ? [el('p', {}, [text('strong', '先怎麼驗證'), ' ' + option.validation])] : []),
+        ...(option.success_criteria ? [el('p', {}, [text('strong', '驗收條件'), ' ' + option.success_criteria])] : []),
         ...evidenceSources(option.evidence_refs, labels, excerpts, links),
       ])));
   }
@@ -187,13 +189,14 @@
 
     const gaps = result.data_gaps;
     const assessment = result.career_overview;
+    const comparison = report.alternative_comparison;
     const overviewPanel = assessment ? el('section', { class: 'report-next report-overview' }, [
       text('h2', '整體履歷判讀'),
       text('p', assessment.assessment),
       text('h3', '優先試哪條路'),
       text('p', assessment.first_move),
-      text('h3', '原志願以外的方向'),
-      alternativeDirections(assessment, labels, excerpts, links),
+      text('h3', comparison ? '首選以外的方向' : '原志願以外的方向'),
+      alternativeDirections(assessment, comparison, labels, excerpts, links),
     ]) : null;
     const next = gaps.length ? el('section', { class: 'report-next' }, [
       text('h2', '想讓分析更準，可以補充…'),

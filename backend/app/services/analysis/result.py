@@ -73,7 +73,7 @@ evidence_refs 只填 evidence_id 和選填的 note。從輸入 evidence_catalog 
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
 填寫 career_overview。assessment 結合至少兩個不同的具名經歷或作品（資料足夠時），說明它們共同能解決哪類工作問題、可轉移到哪種職責，以及哪項能力仍缺乏實戰證據。分清楚實際成果、自述和個人原型；有作品連結只代表有可核對的來源，不代表已檢視連結或驗證成果。
 first_move 選一個具體的起投範圍，說明目標產業、團隊或職責、主打哪個案例、它為什麼優先於其他候選方向，以及出現什麼訊號會改變順位。
-alternatives 先比對 job_preferences 與 career_input.preferences 的 desired_roles 和 desired_job_categories，再從履歷找至少兩種工作內容各自探索。例如同一任職中的稽核改善和帶新人可支持不同的方向。把每種可轉移的工作連到職責與原志願實質不同的職務，優先列 2 至 3 個有證據的選項。已列在前三個方向、且確實在原志願以外的職務也可比較，說明嘗試它的取捨。只有一項有證據時列一項；原志願缺漏或沒有可支持的方向時回 []，在 data_gaps 說明原因。
+alternatives 參考 job_preferences 與 career_input.preferences 的 desired_roles 和 desired_job_categories。有填志願時，挑選原志願以外的職務。未填志願時，以 directions 中 rank 1 為比較基準，挑選工作重點不同的方向。從履歷找不同的職責或成果，優先列 2 至 3 個有證據的選項；已列為 rank 2 或 rank 3 的職務也可比較，說明嘗試它的取捨。只有一項有證據時列一項；證據不足以支持任何替代方向時回 []，在 data_gaps 說明缺少什麼。
 每個替代方向填 role_name（具體職務或職責）、transfer（哪段經歷可用於哪項工作）、gap（需要補證的主要門檻）、validation（低成本測試、具體產出與判斷訊號）及 evidence_refs（直接支持 transfer 的履歷或自傳代號）。每項各自說明，不共用泛用門檻或步驟。
 可用本人明寫的工作方式偏好、動機與時間安排衡量取捨。沒有自述時，把它列為待確認，不從履歷推測性格或人生階段。
 每個方向的 30／60／90 天應接續驗證該方向最重要的不確定性。30 天用具名作品或經歷製作能被目標職務審查的最小案例，定義案例要回答的能力問題。60 天把該案例交給相關人員、目標職缺或實務情境驗證，記錄回饋並補上一項反覆出現的缺口。90 天用前兩階段證據決定投入、縮小職缺範圍或改走哪個替代方向。回饋太少時，安排下一個取樣方式。
@@ -136,7 +136,7 @@ def resolve_evidence_path(data: dict, path: str):
     return data
 
 
-def _valid_reference(ref: dict, snapshot: dict) -> bool:
+def valid_reference(ref: dict, snapshot: dict) -> bool:
     path, source = ref["path"], ref["source"]
     root = path.split(".", 1)[0].split("[", 1)[0]
     if source in {"preference", "self_rating"}:
@@ -222,37 +222,41 @@ def _catalog_reference(ref: dict, catalog: dict) -> dict | None:
     return {"source": entry["source"], "path": entry["path"], **({"note": ref["note"]} if "note" in ref else {})}
 
 
-def _role_key(role: str) -> str:
+def role_key(role: str) -> str:
     return "".join(char for char in normalize("NFKC", role).casefold() if char.isalnum())
 
 
-def _validated_alternatives(options, snapshot: dict, catalog: dict) -> list[dict]:
-    original_roles = {
-        _role_key(role)
-        for preferences in (snapshot.get("job_preferences") or {}, snapshot["career_input"]["preferences"])
+def original_role_keys(snapshot: dict) -> set[str]:
+    return {
+        key
+        for preferences in (snapshot.get("job_preferences") or {}, (snapshot.get("career_input") or {}).get("preferences") or {})
         for field in ("desired_roles", "desired_job_categories")
         for role in preferences.get(field) or []
-        if isinstance(role, str) and _role_key(role)
+        if isinstance(role, str) and (key := role_key(role))
     }
-    if not original_roles or not isinstance(options, list):
+
+
+def _validated_alternatives(options, snapshot: dict, catalog: dict, first_role: str) -> list[dict]:
+    if not isinstance(options, list):
         return []
+    seen = original_role_keys(snapshot) | {role_key(first_role)}
 
     alternatives = []
     # Optional directions must not trigger another provider call for an otherwise usable report.
     for option in options:
         if not _MODEL_ALTERNATIVE_VALIDATOR.is_valid(option) or next(_forbidden_fields(option), None):
             continue
-        key = _role_key(option["role_name"])
-        if not key or key in original_roles:
+        key = role_key(option["role_name"])
+        if not key or key in seen:
             continue
         refs = [
             resolved for ref in option["evidence_refs"]
-            if (resolved := _catalog_reference(ref, catalog)) and _valid_reference(resolved, snapshot)
+            if (resolved := _catalog_reference(ref, catalog)) and valid_reference(resolved, snapshot)
         ]
         if not any(ref["source"] in {"resume", "autobiography"} for ref in refs):
             continue
         alternatives.append({**option, "evidence_refs": refs})
-        original_roles.add(key)
+        seen.add(key)
         if len(alternatives) == 3:
             break
     return alternatives
@@ -303,7 +307,7 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
                     if ref is None:
                         return None, f"{claim_path}.evidence_refs[{ref_index}].evidence_id 不在證據清單。請原樣複製清單中的代號。"
                     refs[ref_index] = ref
-                if not _valid_reference(ref, snapshot):
+                if not valid_reference(ref, snapshot):
                     return None, (
                         f"{claim_path}.evidence_refs[{ref_index}].path 無法解析到符合 source 的非空輸入欄位。"
                         "請引用快照中實際存在的欄位與索引。"
@@ -321,7 +325,7 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
     if blocked:
         return None, f"請改寫以下欄位，移除括號所示的內容並保留有依據的建議：{'、'.join(blocked)}。"
     if catalog is not None:
-        alternatives = _validated_alternatives(options, snapshot, catalog)
+        alternatives = _validated_alternatives(options, snapshot, catalog, result["directions"][0]["role_name"])
         result["career_overview"]["alternatives"] = alternatives
         count = len(options) if isinstance(options, list) else 0
         if len(alternatives) < 2 or count != len(alternatives):

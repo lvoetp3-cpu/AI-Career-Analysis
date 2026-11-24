@@ -10,7 +10,7 @@ from app.core.errors import AppError, ErrorCode
 from app.core.llm import LLMClient, deadline_in, get_llm
 from app.core.ratelimit import KIND_ANALYSIS
 from app.services.analysis.result import generate, snapshot_for
-from app.services.report import evidence_excerpts, evidence_labels, evidence_links, report_result
+from app.services.report import alternative_comparison, evidence_excerpts, evidence_labels, evidence_links, report_result
 from app.services.s2.privacy import consent_required
 
 router = APIRouter(prefix="/api/analyses", tags=["analyses"])
@@ -148,9 +148,11 @@ def get_analysis(analysis_id: UUID, db: Db = Depends(get_db)):
     result = row["result_json"] or {}
     snapshot = row.get("input_snapshot") or {}
     labels = evidence_labels(result, snapshot)
+    presented = report_result(row["result_json"], snapshot)
     return {
         **_response(row),
-        "result": report_result(row["result_json"], snapshot),
+        "result": presented,
+        "alternative_comparison": alternative_comparison(presented or {}, snapshot),
         "created_at": row["started_at"],
         "career_input_id": row.get("career_input_id"),
         "evidence_labels": labels,

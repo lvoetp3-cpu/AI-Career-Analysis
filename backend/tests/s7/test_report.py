@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 from uuid import uuid4
 
+import pytest
 from jsonschema import Draft202012Validator
 
 from app.services.report import evidence_labels, evidence_links
@@ -61,6 +62,40 @@ def test_saved_report_restores_organizations_and_hides_inline_evidence_ids(scena
     assert not llm.calls
 
 
+@pytest.mark.parametrize("preferences", [{}, {"desired_roles": ["資深後端工程師"]}])
+def test_saved_report_reuses_ranked_directions_when_no_alternatives_were_generated(scenario, preferences):
+    _, client, llm, db = scenario([])
+    result = valid_result()
+    etl, quality = result["directions"][1:]
+    etl.update(role_name="資料管線自動化工程師", summary="把自動對帳經驗用在資料管線和例外處理。")
+    quality.update(role_name="工程品質工程師", summary="把導入測試與 CI 經驗用在交付流程。")
+    duties_path = "work_experience[0].responsibilities"
+    for index, direction in enumerate((etl, quality)):
+        direction["fit_evidence"][0]["evidence_refs"] = [{"source": "resume", "path": f"{duties_path}[{index}]"}]
+    snapshot = {
+        **PROFILE_DATA, "career_input": {**CAREER_DATA, "preferences": preferences},
+        "work_experience": [{
+            **PROFILE_DATA["work_experience"][0], "responsibilities": ["用 Python 自動對帳", "導入 pytest 與 CI"],
+        }],
+    }
+    run_id = str(uuid4())
+    db.insert("analysis_runs", {
+        "id": run_id, "status": "succeeded", "career_input_id": CAREER, "started_at": "2026-11-23T00:00:00+00:00",
+        "input_snapshot": snapshot, "result_json": result,
+    })
+
+    response = client.get(f"/api/analyses/{run_id}")
+    assert response.is_success
+    report = response.json()
+    options = report["alternative_comparison"]["fallback_options"]
+    assert [option["role_name"] for option in options] == [etl["role_name"], quality["role_name"]]
+    assert options[0]["validation"] == etl["action_plan"]["day_30"][0]["action"]
+    assert options[0]["success_criteria"] == etl["action_plan"]["day_30"][0]["success_criteria"]
+    assert report["evidence_excerpts"]["resume"][options[1]["evidence_refs"][0]["path"]] == "導入 pytest 與 CI"
+    assert report["result"]["career_overview"]["alternatives"] == []
+    assert not llm.calls
+
+
 def test_report_only_links_cited_portfolio_or_projects(scenario):
     result = valid_result()
     result["directions"][0]["fit_evidence"][0]["evidence_refs"].append({"source": "resume", "path": "portfolio[0]"})
@@ -112,9 +147,30 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
     assert created.is_success, created.text
     report = client.get("/api/analyses/" + created.json()["analysis_id"]).json()
     assert report["result"]["career_overview"]["alternatives"] == [first, second]
+    assert report["alternative_comparison"] is None
     ref_path = "work_experience[0].responsibilities[0]"
     assert report["evidence_labels"]["resume"][ref_path] == "工作經歷：虛構紙飛機商店"
     assert report["evidence_excerpts"]["resume"][ref_path] == "每週盤點並記錄差異"
     assert report["evidence_excerpts"]["resume"]["work_experience[0].responsibilities[1]"] == "協助新人理解盤點步驟"
     assert "analysis_alternatives candidates=6 kept=2" in caplog.text
+    assert len(llm.calls) == 1
+
+
+def test_new_analysis_keeps_supported_alternative_without_declared_roles(scenario):
+    result = valid_result()
+    direction = result["directions"][1]
+    option = {
+        "role_name": direction["role_name"], "transfer": direction["summary"],
+        "gap": "還需證明能重現差異來源。", "validation": "請同事只看表格重現一筆盤點差異。",
+        "evidence_refs": direction["fit_evidence"][0]["evidence_refs"],
+    }
+    result["career_overview"]["alternatives"] = [option]
+    _, client, llm, _ = scenario([model_response(result)])
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    report = client.get("/api/analyses/" + created.json()["analysis_id"]).json()
+    assert report["result"]["career_overview"]["alternatives"] == [option]
+    assert [item["role_name"] for item in report["alternative_comparison"]["fallback_options"]] == [
+        result["directions"][2]["role_name"],
+    ]
     assert len(llm.calls) == 1
