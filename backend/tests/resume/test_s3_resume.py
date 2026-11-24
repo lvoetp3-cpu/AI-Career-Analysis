@@ -166,11 +166,13 @@ def test_ok_first_try():
     assert r.ok and llm.calls == 1 and r.attempts == 1 and r.profile["parse_notes"]
 
 
-def test_retry_success_includes_error_summary():
+def test_retry_success_includes_error_summary(caplog):
     bad = copy.deepcopy(FIX); bad["phone"] = FAKE_VALUE
     llm = MockLLM(bad, FIX)
     r = run_parse(make_pdf(), llm)
     assert r.ok and llm.calls == 2 and r.attempts == 2 and "phone" in llm.prompts[1]
+    assert "reason=additionalProperties" in caplog.text
+    assert "phone" not in caplog.text and FAKE_VALUE not in caplog.text
 
 
 def test_retry_fail_schema_invalid():

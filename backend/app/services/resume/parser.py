@@ -78,9 +78,16 @@ def repair_max_lengths(data) -> int:
     return fixed
 
 
+def _violations(data):
+    return sorted(_validator().iter_errors(data), key=lambda e: list(map(str, e.path)))[:8]
+
+
+def _error_messages(errs) -> list[str]:
+    return [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message[:140]}" for e in errs]
+
+
 def schema_errors(data) -> list[str]:
-    errs = sorted(_validator().iter_errors(data), key=lambda e: list(map(str, e.path)))
-    return [f"{'/'.join(map(str, e.path)) or '(root)'}: {e.message[:140]}" for e in errs[:8]]
+    return _error_messages(_violations(data))
 
 
 def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -> tuple[dict, int, list[str]]:
@@ -103,18 +110,22 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -
             data = _parse_json(raw)
         except (json.JSONDecodeError, TypeError):
             problem = "輸出不是有效的 JSON 物件。"
+            diagnostic = "invalid_json"
         else:
             notes: list[str] = []
             if isinstance(data, dict):
                 n = repair_max_lengths(data)
                 if n:
                     notes.append(f"overlength_text_truncated={n}")
-            errs = schema_errors(data) if isinstance(data, dict) else ["(root): 必須是 JSON 物件"]
-            if not errs:
+            violations = _violations(data)
+            if not violations:
                 log.info("schema_ok attempt=%d", attempt)
                 return data, attempt, notes
-            problem = "\n".join(errs)
-        log.warning("schema_invalid attempt=%d", attempt)
+            problem = "\n".join(_error_messages(violations))
+            # Schema paths describe the fixed schema, never values or keys from the model output.
+            diagnostic = ",".join(dict.fromkeys("/".join(map(str, e.absolute_schema_path)) for e in violations))
+        remaining = round(max(0, deadline - time.monotonic()), 1) if deadline is not None else None
+        log.warning("schema_invalid attempt=%d reason=%s remaining_seconds=%s", attempt, diagnostic, remaining)
     raise ParseError("SCHEMA_INVALID")
 
 
