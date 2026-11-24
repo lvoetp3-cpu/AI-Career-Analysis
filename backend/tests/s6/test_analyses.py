@@ -80,6 +80,7 @@ def valid_result():
 def model_response(result):
     output = copy.deepcopy(result)
     for direction in output["directions"]:
+        direction.pop("preference_fit", None)
         for claim in direction["fit_evidence"]:
             for ref in claim["evidence_refs"]:
                 ref["evidence_id"] = evidence_id(ref.pop("source"), ref.pop("path"))
@@ -162,6 +163,40 @@ def test_career_advisor_prompt_generates_new_report_for_saved_assessment(scenari
     assert client.get(f"/api/analyses/{old_id}").json()["result"] == result
 
 
+def test_old_model_job_fit_and_unscored_role_fit_do_not_force_retry(scenario):
+    result = valid_result()
+    result["directions"][0]["summary"] = "用盤點案例驗證職務適合度。"
+    output = json.loads(model_response(result))
+    output["directions"][0]["preference_fit"] = {
+        "employment_type": "match", "work_mode": "match", "salary": "partial", "schedule": "match",
+        "note": "此職缺為遠端全職且符合薪資條件。",
+    }
+    _, client, llm, _ = scenario([json.dumps(output)])
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["result"] == result
+    assert len(llm.calls) == 1
+    assert '"preference_fit"' not in llm.calls[0][0]
+
+
+def test_retries_with_field_and_topic_without_echoing_model_text(scenario, caplog):
+    result = valid_result()
+    invalid = copy.deepcopy(result)
+    invalid["career_overview"]["first_move"] = "私密片段，錄取機率有九成。"
+    invalid["directions"][0]["summary"] = "適合度約為 85％。"
+    _, client, llm, _ = scenario([model_response(invalid), model_response(result)])
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["result"] == result
+    for diagnostic in ("$.career_overview.first_move（錄取機率）", "$.directions[0].summary（匹配分數）"):
+        assert diagnostic in llm.calls[1][1]
+        assert diagnostic in caplog.text
+    assert "私密片段" not in llm.calls[1][1]
+    assert "私密片段" not in caplog.text
+
+
 def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
     raw = "model output to keep out of logs"
     app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, model_response(valid_result())])
@@ -228,16 +263,14 @@ def test_semantic_validation(issue):
     assert check_result(json.dumps(result), snapshot)[0] is None
 
 
-@pytest.mark.parametrize("issue", ["missing_overview", "unverified_schedule", "missing_checkpoint", "blank_decision"])
-def test_new_analysis_rejects_missing_requirements_and_unverified_job_conditions(issue):
+@pytest.mark.parametrize("issue", ["missing_overview", "missing_checkpoint", "blank_decision"])
+def test_new_analysis_rejects_missing_requirements(issue):
     from app.services.analysis.result import evidence_catalog
 
     snapshot = masked_snapshot(snapshot_for(PROFILE_DATA, CAREER_DATA))
     result = valid_result()
     if issue == "missing_overview":
         result.pop("career_overview")
-    elif issue == "unverified_schedule":
-        result["directions"][0]["preference_fit"]["schedule"] = "match"
     elif issue == "missing_checkpoint":
         result["directions"][0]["action_plan"]["day_30"][0].pop("success_criteria")
     else:

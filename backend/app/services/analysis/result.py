@@ -4,6 +4,7 @@ import re
 import time
 from copy import deepcopy
 from hashlib import sha256
+from itertools import islice
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
@@ -20,6 +21,10 @@ _VALIDATOR = Draft202012Validator(_SCHEMA)
 _MODEL_SCHEMA = deepcopy(_SCHEMA)
 _MODEL_SCHEMA["required"].append("career_overview")
 _MODEL_SCHEMA["$defs"]["action"]["required"].extend(("success_criteria", "decision_rule"))
+_MODEL_DIRECTION = _MODEL_SCHEMA["properties"]["directions"]["items"]
+_MODEL_DIRECTION["required"].remove("preference_fit")
+del _MODEL_DIRECTION["properties"]["preference_fit"]
+del _MODEL_SCHEMA["$defs"]["fit_level"]
 _MODEL_SCHEMA["$defs"]["evidence_ref"] = {
     "type": "object", "additionalProperties": False, "required": ["evidence_id"],
     "properties": {
@@ -29,9 +34,19 @@ _MODEL_SCHEMA["$defs"]["evidence_ref"] = {
 }
 _MODEL_VALIDATOR = Draft202012Validator(_MODEL_SCHEMA)
 _PATH = re.compile(r"[a-z_][a-z_0-9]*(?:\[[0-9]{1,6}\])?(?:\.[a-z_][a-z_0-9]*(?:\[[0-9]{1,6}\])?)*")
+_UNKNOWN_PREFERENCE_FIT = dict.fromkeys(("employment_type", "work_mode", "salary", "schedule"), "unknown")
+_FORBIDDEN_TOPICS = {
+    "experience": "年資評價、空窗或轉職頻率",
+    "age": "年齡",
+    "hiring": "錄取機率",
+    "salary": "薪資行情",
+    "score": "匹配分數",
+}
 _FORBIDDEN = re.compile(
-    r"年資(?:太|過|不足|長短|偏|較|僅|只有)|(?:資歷|年資)(?:深|淺)|空窗|轉職頻率|頻繁轉職"
-    r"|年齡|\d+\s*歲|錄取(?:率|機率|概率)|薪資行情|市場薪資|市場均薪|適合度|匹配度|匹配分數"
+    r"(?P<experience>年資(?:太|過|不足|長短|偏|較|僅|只有)|(?:資歷|年資)(?:深|淺)|空窗|轉職頻率|頻繁轉職)"
+    r"|(?P<age>年齡|\d+\s*歲)|(?P<hiring>錄取(?:率|機率|概率))|(?P<salary>薪資行情|市場薪資|市場均薪)"
+    r"|(?P<score>匹配分數|(?:適合度|匹配度)[\s:：]*(?:(?:約為|為|約|達到|達)\s*)?\d"
+    r"|\d+(?:\.\d+)?\s*[%％分]\s*的?\s*(?:適合度|匹配度))"
 )
 _JSON_FENCE = re.compile(r"\x60{3}(?:json)?\s*(\{.*\})\s*\x60{3}", re.IGNORECASE | re.DOTALL)
 
@@ -45,8 +60,7 @@ evidence_refs 只填 evidence_id 和選填的 note。從輸入 evidence_catalog 
 證據不足時縮小結論範圍，選能直接支持該結論的履歷或自傳證據，並說明限制。
 自評只是使用者的判斷，不能當成實作成果；技能結論必須引用履歷或自傳證據。
 只比較有自評的技能；gaps 的 skill 與 current_self_level 必須照抄該自評名稱與級別。若無適用的已評技能，填空陣列 []。
-preference_fit 只比對使用者已填的條件；薪資固定 unknown，沒有市場資料不得宣稱薪資行情。
-沒有指定職缺或雇主的條件作為證據時，對應的吻合度填 unknown，並指出投遞前應確認的問題。不宣稱多數職缺或產業慣例。
+職缺的條件吻合度由系統產生。用 risks 說明投遞前應向雇主確認的具體問題。沒有職缺或市場資料時，不宣稱條件吻合、產業慣例或薪資行情。
 不得評論年資長短、空窗期、轉職頻率、年齡，不預測錄取機率，不產生匹配分數。
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
 填寫 career_overview。assessment 結合至少兩個不同的具名經歷或作品（資料足夠時），說明它們共同能解決哪類工作問題、可轉移到哪種職責，以及哪項能力仍缺乏實戰證據。分清楚實際成果、自述和個人原型；有作品連結只代表有可核對的來源，不代表已檢視連結或驗證成果。
@@ -126,12 +140,17 @@ def _valid_reference(ref: dict, snapshot: dict) -> bool:
         return False
 
 
-def _contains_forbidden_text(value) -> bool:
+def _forbidden_fields(value, path: str = "$"):
     if isinstance(value, dict):
-        return any(_contains_forbidden_text(item) for item in value.values())
-    if isinstance(value, list):
-        return any(_contains_forbidden_text(item) for item in value)
-    return isinstance(value, str) and bool(_FORBIDDEN.search(value))
+        for key, item in value.items():
+            yield from _forbidden_fields(item, f"{path}.{key}")
+    elif isinstance(value, list):
+        for index, item in enumerate(value):
+            yield from _forbidden_fields(item, f"{path}[{index}]")
+    elif isinstance(value, str):
+        topics = dict.fromkeys(_FORBIDDEN_TOPICS[m.lastgroup] for m in _FORBIDDEN.finditer(value))
+        if topics:
+            yield f"{path}（{'、'.join(topics)}）"
 
 
 def evidence_id(source: str, path: str) -> str:
@@ -184,6 +203,14 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
         result = json.loads(fenced[1] if fenced else text)
     except (ValueError, RecursionError):
         return None, "只輸出合法 JSON。"
+
+    # This endpoint has no job posting. Discard any obsolete model guesses even when a
+    # provider returns the old response format, and add the status after validation.
+    if catalog is not None and isinstance(result, dict) and isinstance(result.get("directions"), list):
+        for direction in result["directions"]:
+            if isinstance(direction, dict):
+                direction.pop("preference_fit", None)
+
     validator = _VALIDATOR if catalog is None else _MODEL_VALIDATOR
     schema_error = next(validator.iter_errors(result), None)
     if schema_error is not None:
@@ -218,13 +245,13 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
         for gap in direction["gaps"]:
             if gap["skill"] not in ratings or gap.get("current_self_level") != ratings[gap["skill"]]:
                 return None, "差距只列出已評技能，使用原始技能名稱及正確級別。"
-        if direction["preference_fit"]["salary"] != "unknown":
+        if catalog is not None:
+            direction["preference_fit"] = _UNKNOWN_PREFERENCE_FIT.copy()
+        elif direction["preference_fit"]["salary"] != "unknown":
             return None, "薪資吻合度固定為 unknown。"
-        if catalog is not None and any(direction["preference_fit"][key] != "unknown"
-                                       for key in ("employment_type", "work_mode", "schedule")):
-            return None, "輸入沒有特定職缺條件；雇用型態、工作模式與時間安排都必須填 unknown。"
-    if _contains_forbidden_text(result):
-        return None, "移除年資評價、空窗、轉職頻率、年齡、錄取機率、薪資行情與匹配分數。"
+    blocked = list(islice(_forbidden_fields(result), 5))
+    if blocked:
+        return None, f"請改寫以下欄位，移除括號所示的內容並保留有依據的建議：{'、'.join(blocked)}。"
     return result, ""
 
 
