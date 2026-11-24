@@ -49,8 +49,9 @@
     ];
   }
 
-  function evidenceItem(claim, labels, excerpts, links) {
-    const refs = claim.evidence_refs.map((ref) => {
+  function evidenceSources(refs, labels, excerpts, links) {
+    if (!refs.length) return [];
+    const items = refs.map((ref) => {
       const label = labels[ref.source]?.[ref.path] || sources[ref.source] || '履歷';
       const excerpt = excerpts[ref.source]?.[ref.path];
       const link = ref.source === 'resume' ? links[ref.path] : null;
@@ -61,12 +62,29 @@
         ...(ref.note ? [text('p', '模型註解：' + ref.note)] : []),
       ]);
     });
+    return [el('details', { class: 'report-sources' }, [text('summary', '查看證據來源'), list(items)])];
+  }
+
+  function evidenceItem(claim, labels, excerpts, links) {
     return el('li', { class: 'report-claim' }, [
       text('span', strengths[claim.strength], 'report-tag report-strength--' + claim.strength),
       text('h4', claim.claim),
       ...(claim.strength_reason ? [text('p', claim.strength_reason)] : []),
-      ...(refs.length ? [el('details', { class: 'report-sources' }, [text('summary', '查看證據來源'), list(refs)])] : []),
+      ...evidenceSources(claim.evidence_refs, labels, excerpts, links),
     ]);
+  }
+
+  function alternativeDirections(assessment, labels, excerpts, links) {
+    if (!Array.isArray(assessment.alternatives)) return text('p', assessment.alternative);
+    if (!assessment.alternatives.length) return text('p', '目前的履歷與志願資料不足以支持其他方向。');
+    return el('ul', { class: 'report-claims' }, assessment.alternatives.map((option) =>
+      el('li', { class: 'report-claim' }, [
+        text('h4', option.role_name),
+        el('p', {}, [text('strong', '可轉移經驗'), ' ' + option.transfer]),
+        el('p', {}, [text('strong', '要補的門檻'), ' ' + option.gap]),
+        el('p', {}, [text('strong', '先怎麼驗證'), ' ' + option.validation]),
+        ...evidenceSources(option.evidence_refs, labels, excerpts, links),
+      ])));
   }
 
   function directionBody(direction, labels, excerpts, links) {
@@ -175,7 +193,7 @@
       text('h3', '優先試哪條路'),
       text('p', assessment.first_move),
       text('h3', '原志願以外的方向'),
-      text('p', assessment.alternative),
+      alternativeDirections(assessment, labels, excerpts, links),
     ]) : null;
     const next = gaps.length ? el('section', { class: 'report-next' }, [
       text('h2', '想讓分析更準，可以補充…'),

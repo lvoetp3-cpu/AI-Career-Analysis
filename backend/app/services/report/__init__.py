@@ -67,10 +67,11 @@ def _label(ref: dict, snapshot: dict) -> str:
 
 def evidence_labels(result: dict, snapshot: dict) -> dict[str, dict[str, str]]:
     labels = {}
-    for direction in result.get("directions", []):
-        for claim in direction.get("fit_evidence", []):
-            for ref in claim.get("evidence_refs", []):
-                labels.setdefault(ref["source"], {})[ref["path"]] = _label(ref, snapshot)
+    claims = [claim for direction in result.get("directions", []) for claim in direction.get("fit_evidence", [])]
+    alternatives = (result.get("career_overview") or {}).get("alternatives", [])
+    for item in [*claims, *alternatives]:
+        for ref in item.get("evidence_refs", []):
+            labels.setdefault(ref["source"], {})[ref["path"]] = _label(ref, snapshot)
     return labels
 
 

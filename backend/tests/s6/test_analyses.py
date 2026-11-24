@@ -57,7 +57,7 @@ def valid_result():
         "career_overview": {
             "assessment": "盤點經驗是探索資料工作的起點。",
             "first_move": "先用庫存助理經驗探索資料助理職缺。",
-            "alternative": "可用相同經驗探索庫存營運工作。",
+            "alternatives": [],
         },
         "directions": [
             {
@@ -79,11 +79,15 @@ def valid_result():
 
 def model_response(result):
     output = copy.deepcopy(result)
+    claims = list(output.get("career_overview", {}).get("alternatives", []))
     for direction in output["directions"]:
         direction.pop("preference_fit", None)
-        for claim in direction["fit_evidence"]:
-            for ref in claim["evidence_refs"]:
-                ref["evidence_id"] = evidence_id(ref.pop("source"), ref.pop("path"))
+        claims.extend(direction["fit_evidence"])
+    for claim in claims:
+        claim["evidence_refs"] = [
+            {"evidence_id": evidence_id(ref["source"], ref["path"]), **({"note": ref["note"]} if "note" in ref else {})}
+            for ref in claim["evidence_refs"]
+        ]
     return json.dumps(output)
 
 
@@ -145,22 +149,25 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     assert client.post("/api/analyses", json=body).status_code == 404
 
 
-def test_career_advisor_prompt_generates_new_report_for_saved_assessment(scenario):
+def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario):
     result = valid_result()
     _, client, llm, db = scenario([model_response(result)])
     snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-action-criteria/{USER}/{CAREER}/{content}"))
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-career-advisor/{USER}/{CAREER}/{content}"))
+    previous = valid_result()
+    previous["career_overview"].pop("alternatives")
+    previous["career_overview"]["alternative"] = "可用相同經驗探索庫存營運工作。"
     db.insert("analysis_runs", {
         "id": old_id, "status": "succeeded", "career_input_id": CAREER,
-        "started_at": "2026-11-23T00:00:00+00:00", "input_snapshot": snapshot, "result_json": result,
+        "started_at": "2026-11-23T00:00:00+00:00", "input_snapshot": snapshot, "result_json": previous,
     })
 
     created = client.post("/api/analyses", json={"career_input_id": CAREER})
     assert created.is_success, created.text
     assert created.json()["analysis_id"] != old_id
     assert llm.calls[0][0].startswith("你是一位協助使用者做轉職決策的職涯顧問。")
-    assert client.get(f"/api/analyses/{old_id}").json()["result"] == result
+    assert client.get(f"/api/analyses/{old_id}").json()["result"] == previous
 
 
 def test_old_model_job_fit_and_unscored_role_fit_do_not_force_retry(scenario):

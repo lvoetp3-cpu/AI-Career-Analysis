@@ -26,6 +26,18 @@
       "type": "string",
       "enum": ["match", "partial", "mismatch", "unknown"]
     },
+    "alternative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role_name", "transfer", "gap", "validation", "evidence_refs"],
+      "properties": {
+        "role_name": { "type": "string", "pattern": "\\S", "maxLength": 60 },
+        "transfer": { "type": "string", "pattern": "\\S", "maxLength": 140 },
+        "gap": { "type": "string", "pattern": "\\S", "maxLength": 120 },
+        "validation": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+        "evidence_refs": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/evidence_ref" } }
+      }
+    },
     "action": {
       "type": "object",
       "additionalProperties": false,
@@ -43,11 +55,13 @@
     "career_overview": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["assessment", "first_move", "alternative"],
+      "required": ["assessment", "first_move"],
+      "anyOf": [{"required": ["alternative"]}, {"required": ["alternatives"]}],
       "properties": {
         "assessment": { "type": "string", "minLength": 1, "maxLength": 450 },
         "first_move": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "alternative": { "type": "string", "minLength": 1, "maxLength": 300 }
+        "alternative": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "alternatives": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/alternative" } }
       }
     },
 
