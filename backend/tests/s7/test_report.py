@@ -119,6 +119,7 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
         "transfer": "把盤點經驗用於差異追蹤。",
         "gap": "還需證明能重現差異來源。",
         "validation": "請營運同事只看表格重現一筆盤點差異。",
+        "success_criteria": "同事能核對差異發生的步驟。",
         "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities[0]"}],
     }
     second = {
@@ -133,11 +134,22 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
         first,
         {**first, "role_name": "營運稽核", "evidence_refs": [{"source": "resume", "path": "work_experience[99]"}]},
         {**first, "role_name": "資 料 助 理"},
-        {**first, "role_name": "採購助理"},
+        {**first, "role_name": "採購助理（供應鏈）"},
         {**first, "role_name": "庫存內控 助理"},
+        {**first, "role_name": "其他方向", "validation": "  "},
+        {**first, "role_name": "另一個方向", "gap": "錄取機率很高。"},
         second,
     ]
-    _, client, llm, db = scenario([model_response(result)])
+    output = json.loads(model_response(result))
+    candidate = output["career_overview"]["alternatives"][0]
+    citation = candidate["evidence_refs"][0]
+    candidate["evidence_refs"] = [
+        "E-000000000000",
+        {**citation, "source": "resume", "path": "work_experience[99]"},
+        citation["evidence_id"],
+    ]
+    candidate["deliverable"] = "額外的模型欄位"
+    _, client, llm, db = scenario([json.dumps(output)])
     profile = db.tables["resume_profiles"][0]["parsed_json"]
     profile["job_preferences"] = {"desired_roles": ["資料助理"]}
     profile["work_experience"][0]["responsibilities"] = ["每週盤點並記錄差異", "協助新人理解盤點步驟"]
@@ -152,7 +164,10 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
     assert report["evidence_labels"]["resume"][ref_path] == "工作經歷：虛構紙飛機商店"
     assert report["evidence_excerpts"]["resume"][ref_path] == "每週盤點並記錄差異"
     assert report["evidence_excerpts"]["resume"]["work_experience[0].responsibilities[1]"] == "協助新人理解盤點步驟"
-    assert "analysis_alternatives candidates=6 kept=2" in caplog.text
+    assert "analysis_alternatives candidates=8 kept=2" in caplog.text
+    for reason, count in (("evidence", 1), ("original_role", 2), ("duplicate_role", 1), ("schema_validation", 1), ("text_rule", 1)):
+        assert f"'{reason}': {count}" in caplog.text
+    assert "額外的模型欄位" not in caplog.text
     assert len(llm.calls) == 1
 
 

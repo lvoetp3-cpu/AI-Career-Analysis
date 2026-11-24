@@ -196,6 +196,9 @@
       text('h3', '優先試哪條路'),
       text('p', assessment.first_move),
       text('h3', comparison ? '首選以外的方向' : '原志願以外的方向'),
+      ...(comparison?.fallback_options?.length && assessment.alternatives?.length === 0
+        ? [text('p', '這裡沿用本次報告已列出的其他方向。')]
+        : []),
       alternativeDirections(assessment, comparison, labels, excerpts, links),
     ]) : null;
     const next = gaps.length ? el('section', { class: 'report-next' }, [

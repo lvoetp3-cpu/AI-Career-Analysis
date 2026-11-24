@@ -35,6 +35,7 @@
         "transfer": { "type": "string", "pattern": "\\S", "maxLength": 140 },
         "gap": { "type": "string", "pattern": "\\S", "maxLength": 120 },
         "validation": { "type": "string", "pattern": "\\S", "maxLength": 160 },
+        "success_criteria": { "type": "string", "pattern": "\\S", "maxLength": 180 },
         "evidence_refs": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/evidence_ref" } }
       }
     },

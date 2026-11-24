@@ -87,7 +87,7 @@ def alternative_comparison(result: dict, snapshot: dict) -> dict | None:
         fallback_options.append({
             "role_name": direction["role_name"],
             "transfer": direction["summary"],
-            "gap": f"{gap['skill']}。{gap['why_it_matters']}" if gap else next(iter(direction["risks"]), ""),
+            "gap": gap["why_it_matters"] if gap else next(iter(direction["risks"]), ""),
             "validation": step.get("action", ""),
             "success_criteria": step.get("success_criteria", ""),
             "evidence_refs": refs[:2],
