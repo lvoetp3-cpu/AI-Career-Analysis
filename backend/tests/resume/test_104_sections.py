@@ -61,3 +61,28 @@ def test_104_parser_keeps_missing_values_as_null_and_does_not_move_existing_date
 
 def test_single_generic_heading_does_not_change_format():
     assert find_sections(["技能\nPython\n資料清理"]) == []
+
+
+def test_parse_requests_gemini_json_mode_and_retries_truncated_text(settings, caplog):
+    import httpx
+
+    from app.core.llm import GeminiLLMClient
+
+    requests = []
+
+    def reply(request):
+        requests.append(json.loads(request.content))
+        first = len(requests) == 1
+        return httpx.Response(200, json={"candidates": [{
+            "content": {"parts": [{"text": '{"work_experience": [' if first else json.dumps(FIX)}]},
+            "finishReason": "MAX_TOKENS" if first else "STOP",
+        }]})
+
+    with httpx.Client(base_url="https://generativelanguage.googleapis.com", transport=httpx.MockTransport(reply)) as http:
+        llm = GeminiLLMClient(settings.gemini_api_key, settings.gemini_model, 90, 8192, http=http)
+        outcome = run_parse(layout_pdf(), llm)
+    assert outcome.ok and outcome.attempts == 2
+    assert all(r["generationConfig"]["responseMimeType"] == "application/json" for r in requests)
+    assert "縮短重複敘述與原文片段" in requests[1]["contents"][0]["parts"][0]["text"]
+    assert "llm_output_truncated provider=gemini reason=MAX_TOKENS" in caplog.text
+    assert '{"work_experience": [' not in caplog.text

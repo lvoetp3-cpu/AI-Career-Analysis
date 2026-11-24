@@ -9,6 +9,8 @@ from typing import Protocol
 
 from jsonschema import Draft202012Validator
 
+from app.core.llm import GeminiLLMClient
+
 from .errors import ParseError
 from .sections import FIELD_GUIDE, fill_missing_fields
 
@@ -120,14 +122,17 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *
             log.warning("deadline_exceeded attempt=%d", attempt)
             raise ParseError("LLM_ERROR")
         try:
-            raw = llm.complete(SYSTEM_PROMPT, prompt) if deadline is None else llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline)
+            if isinstance(llm, GeminiLLMClient):
+                raw = llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline, json_output=True)
+            else:
+                raw = llm.complete(SYSTEM_PROMPT, prompt) if deadline is None else llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline)
         except Exception:
             log.warning("llm_call_failed attempt=%d", attempt)
             raise ParseError("LLM_ERROR")
         try:
             data = _parse_json(raw)
         except (json.JSONDecodeError, TypeError):
-            problem = "輸出不是有效的 JSON 物件。"
+            problem = "輸出不是有效的 JSON 物件。保留每筆可辨識的經歷與日期，縮短重複敘述與原文片段，確保 JSON 完整結束。"
             diagnostic = "invalid_json"
         else:
             notes: list[str] = []
