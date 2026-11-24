@@ -77,6 +77,19 @@ def test_resets_next_day_taipei(settings, user_a):
     assert today_taipei(now["t"]).isoformat() == "2026-11-11"
 
 
+def test_disabled_parse_limit_does_not_use_usage_store(settings, user_a):
+    from dataclasses import replace
+    from unittest.mock import Mock
+
+    store = Mock(spec=InMemoryUsageStore)
+    limiter = RateLimiter(replace(settings, rate_limit_parse_per_day=0), store)
+    for _ in range(7):
+        limiter.consume(user_a, "parse")
+    store.consume.assert_not_called()
+    limiter.consume(user_a, "analysis")
+    store.consume.assert_called_once()
+
+
 def test_supabase_store_uses_atomic_rpc_and_maps_null_to_limited(settings, user_a):
     calls = []
     results = iter([1, None])
