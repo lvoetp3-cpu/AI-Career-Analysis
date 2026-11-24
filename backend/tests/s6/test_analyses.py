@@ -2,7 +2,7 @@ import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import pytest
 from fastapi.testclient import TestClient
@@ -142,6 +142,24 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     db.user_id = OTHER
     assert client.get(f"/api/analyses/{run_id}").status_code == 404
     assert client.post("/api/analyses", json=body).status_code == 404
+
+
+def test_career_advisor_prompt_generates_new_report_for_saved_assessment(scenario):
+    result = valid_result()
+    _, client, llm, db = scenario([model_response(result)])
+    snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
+    content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-action-criteria/{USER}/{CAREER}/{content}"))
+    db.insert("analysis_runs", {
+        "id": old_id, "status": "succeeded", "career_input_id": CAREER,
+        "started_at": "2026-11-23T00:00:00+00:00", "input_snapshot": snapshot, "result_json": result,
+    })
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["analysis_id"] != old_id
+    assert llm.calls[0][0].startswith("你是一位協助使用者做轉職決策的職涯顧問。")
+    assert client.get(f"/api/analyses/{old_id}").json()["result"] == result
 
 
 def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
