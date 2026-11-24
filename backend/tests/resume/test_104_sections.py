@@ -86,3 +86,21 @@ def test_parse_requests_gemini_json_mode_and_retries_truncated_text(settings, ca
     assert "縮短重複敘述與原文片段" in requests[1]["contents"][0]["parts"][0]["text"]
     assert "llm_output_truncated provider=gemini reason=MAX_TOKENS" in caplog.text
     assert '{"work_experience": [' not in caplog.text
+
+
+def test_104_autobiography_uses_cleaned_source_instead_of_model_summary():
+    profile = copy.deepcopy(FIX)
+    profile["autobiography"] = {"text": "模型摘要…", "stated_goals": ["資料整理"]}
+    result = run_parse(layout_pdf(), MockLLM(profile))
+    assert result.ok
+    assert result.profile["autobiography"]["text"] == "希望把資料整理用在製造流程。"
+    assert result.profile["autobiography"]["stated_goals"] == ["資料整理"]
+
+
+def test_complete_project_url_survives_without_pdf_link_annotation():
+    from app.services.resume.urlmask import restore_urls, tokenize_urls
+
+    url = "https://example.test/tool"
+    _, mapping = tokenize_urls(url, [])
+    restored, _ = restore_urls({"projects": [{"url": "[URL-1]"}]}, mapping)
+    assert restored["projects"][0]["url"] == url

@@ -44,6 +44,8 @@ def tokenize_urls(text: str, links: list[str]) -> tuple[str, UrlMap]:
         full = next((l for l in links if _norm(l) == key), None)
         if full is None and truncated and key:
             full = next((l for l in links if _norm(l).startswith(key)), None)
+        if full is None and not truncated and disp.lower().startswith(("https://", "http://")):
+            full = disp
         n += 1
         umap.entries[n] = UrlEntry(disp, full, truncated and full is None)
         return f"[URL-{n}]"

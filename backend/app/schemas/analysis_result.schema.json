@@ -38,6 +38,16 @@
   },
   "properties": {
     "schema_version": { "const": "0.1" },
+    "career_overview": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["assessment", "first_move", "alternative"],
+      "properties": {
+        "assessment": { "type": "string", "minLength": 1, "maxLength": 450 },
+        "first_move": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "alternative": { "type": "string", "minLength": 1, "maxLength": 300 }
+      }
+    },
 
     "directions": {
       "type": "array",

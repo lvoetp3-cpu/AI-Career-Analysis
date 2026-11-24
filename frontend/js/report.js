@@ -157,6 +157,15 @@
     }
 
     const gaps = result.data_gaps;
+    const assessment = result.career_overview;
+    const overviewPanel = assessment ? el('section', { class: 'report-next report-overview' }, [
+      text('h2', '整體履歷判讀'),
+      text('p', assessment.assessment),
+      text('h3', '優先試哪條路'),
+      text('p', assessment.first_move),
+      text('h3', '原志願以外的方向'),
+      text('p', assessment.alternative),
+    ]) : null;
     const next = gaps.length ? el('section', { class: 'report-next' }, [
       text('h2', '想讓分析更準，可以補充…'),
       list(gaps.map(({ topic, message }) => el('li', {}, [text('strong', topic), text('p', message)]))),
@@ -170,7 +179,7 @@
     ]);
 
     state.replaceChildren();
-    content.replaceChildren(tablist, layout, ...(next ? [next] : []), actions);
+    content.replaceChildren(...(overviewPanel ? [overviewPanel] : []), tablist, layout, ...(next ? [next] : []), actions);
     content.hidden = false;
     desktop.addEventListener('change', arrange);
     let closedSources = [];

@@ -77,3 +77,6 @@
   .report-claim, .report-gaps > li { break-inside: avoid; }
   .report-detail h2, .report-print-overview, .report-section h3 { break-after: avoid; }
 }
+
+.report-overview { margin: 0 0 var(--s5); background: var(--surface); }
+.report-overview h3 { margin: var(--s3) 0 var(--s1); }
