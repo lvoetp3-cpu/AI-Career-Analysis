@@ -19,6 +19,7 @@ _SCHEMA = json.loads((Path(__file__).resolve().parents[2] / "schemas" / "analysi
 _VALIDATOR = Draft202012Validator(_SCHEMA)
 _MODEL_SCHEMA = deepcopy(_SCHEMA)
 _MODEL_SCHEMA["required"].append("career_overview")
+_MODEL_SCHEMA["$defs"]["action"]["required"].extend(("success_criteria", "decision_rule"))
 _MODEL_SCHEMA["$defs"]["evidence_ref"] = {
     "type": "object", "additionalProperties": False, "required": ["evidence_id"],
     "properties": {
@@ -45,12 +46,12 @@ preference_fit 只比對使用者已填的條件；薪資固定 unknown，沒有
 沒有指定職缺或雇主的條件作為證據時，對應的吻合度填 unknown，並指出投遞前應確認的問題。不宣稱多數職缺或產業慣例。
 不得評論年資長短、空窗期、轉職頻率、年齡，不預測錄取機率，不產生匹配分數。
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
-填寫 career_overview，這是讀完整份履歷後的判讀。assessment 把不同經歷或作品串起來，說明可轉移的組合、證據限制與取捨。
-first_move 說明優先試投的職務型態、應拿哪個經歷或作品當主證據，以及哪個條件會讓順位改變。
-alternative 指出一項原志願以外但有證據支撐的相鄰方向、可轉移的能力和需要驗證的差異。可對應三方向之一；依據不足就說明原因。
+填寫 career_overview。assessment 結合至少兩個不同的具名經歷或作品（資料足夠時），說明它們共同能解決哪類工作問題、可轉移到哪種職責，以及哪項能力仍缺乏實戰證據。分清楚實際成果、自述和個人原型；有作品連結只代表有可核對的來源，不代表已檢視連結或驗證成果。
+first_move 選一個具體的起投範圍，說明目標產業、團隊或職責、主打哪個案例、它為什麼優先於其他候選方向，以及出現什麼訊號會改變順位。
+alternative 先比對 job_preferences.desired_roles 與 job_preferences.desired_job_categories，再提出一個有證據支撐且未列在其中的職務或職責，說明能帶過去的具體經驗、主要落差及最低成本的驗證方式。未提供志願或沒有可支撐的新方向時，明說資料缺口。
 可用本人明寫的工作方式偏好、動機與時間安排衡量取捨。沒有自述時，把它列為待確認，不從履歷推測性格或人生階段。
-30 天用已有經歷或作品執行一個具體的測試或投遞小實驗，60 天按結果修正或補證，90 天依回饋決定加碼、調整或換方向。
-每一階段附可檢驗的產出，至少交代驗收或決策條件，避免用泛用課程與整理履歷填滿計畫。
+每個方向的 30／60／90 天應接續驗證該方向最重要的不確定性。30 天用具名作品或經歷製作能被目標職務審查的最小案例，定義案例要回答的能力問題。60 天把該案例交給相關人員、目標職缺或實務情境驗證，記錄回饋並補上一項反覆出現的缺口。90 天用前兩階段證據決定投入、縮小職缺範圍或改走哪個替代方向。回饋太少時，安排下一個取樣方式。
+各階段填 action（用什麼素材、向誰或在何種情境做什麼）、deliverable（可交付文件、原型、回饋紀錄等）、success_criteria（可觀察的驗收訊號）、decision_rule（達標和未達標各怎麼做）。投遞件數、上課或改履歷只能作為手段；判準要能檢驗職務的關鍵疑問。少量測試的門檻是探索用，不是市場統計。
 """ + json.dumps(_MODEL_SCHEMA, ensure_ascii=False)
 
 

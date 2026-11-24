@@ -1,5 +1,6 @@
 """步驟 5：網址代號化（契約 §10-12a）。送 LLM 前換成 [URL-n]，結果回來後由程式還原。"""
 import re
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 _URL = re.compile(
@@ -7,11 +8,12 @@ _URL = re.compile(
     r"|\b[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)*\.(?:com|net|org|io|dev|me|app|tv|tw|co)(?:/[^\s｜|，,；;）)\]]*)?(?![A-Za-z0-9])"
 )
 _TOKEN = re.compile(r"\[URL-(\d+)\]")
-_ELLIPSIS = ("…", "...")
+_ELLIPSIS = ("…", "⋯", "...")
+_PORTFOLIO_LABEL = re.compile(r"[^\[\]]{0,40}(?:作品集|作品(?:連結|網址|展示)|專案(?:連結|網址|展示))")
 
 
 def _norm(u: str) -> str:
-    u = u.strip().rstrip("…").rstrip(".")
+    u = u.strip().rstrip("…⋯.")
     u = re.sub(r"^https?://", "", u, flags=re.I)
     u = re.sub(r"^www\.", "", u, flags=re.I)
     return u.rstrip("/").lower()
@@ -43,7 +45,9 @@ def tokenize_urls(text: str, links: list[str]) -> tuple[str, UrlMap]:
         key = _norm(disp)
         full = next((l for l in links if _norm(l) == key), None)
         if full is None and truncated and key:
-            full = next((l for l in links if _norm(l).startswith(key)), None)
+            matches = {l for l in links if _norm(l).startswith(key)}
+            if len(matches) == 1:
+                full = matches.pop()
         if full is None and not truncated and disp.lower().startswith(("https://", "http://")):
             full = disp
         n += 1
@@ -60,6 +64,66 @@ def _clean_str(s: str, umap: UrlMap, as_url: bool):
         e = umap.entries.get(int(m.group(1)))
         return e.full if e and e.full else None
     return _TOKEN.sub(lambda mm: (umap.entries[int(mm.group(1))].display if int(mm.group(1)) in umap.entries else ""), s)
+
+
+def preserve_portfolio(profile: dict, sections: Iterable[tuple[str, str]], umap: UrlMap) -> None:
+    """Keep explicitly labeled portfolio links even when the model omits them."""
+    candidates = {}
+    for section, body in sections:
+        if section not in {"作品集", "附件"}:
+            continue
+        lines = [line.strip() for line in body.splitlines() if line.strip()]
+        for index, line in enumerate(lines):
+            for token in _TOKEN.finditer(line):
+                label = line[:token.start()].strip(" ：:-") or line[token.end():].strip(" ：:-")
+                if not label and index + 1 < len(lines):
+                    label = lines[index + 1]
+                title = label if _PORTFOLIO_LABEL.fullmatch(label) else None
+                if section == "附件" and title is None:
+                    continue
+                entry = umap.entries.get(int(token[1]))
+                if entry is None or (entry.full is None and not entry.truncated):
+                    continue
+                key = entry.full or entry.display
+                if key not in candidates or (title and candidates[key][0] is None):
+                    candidates[key] = (title, token[0])
+
+    if not candidates:
+        return
+    portfolio = profile["portfolio"]
+    used_ids = {item["id"] for item in portfolio}
+    # Compare resolved destinations so repeated mentions of the same work stay one item.
+    represented = set()
+    for item in portfolio:
+        for field in ("url", "source_text", "description", "title"):
+            value = item.get(field)
+            if not value:
+                continue
+            token = _TOKEN.search(value)
+            if token and (entry := umap.entries.get(int(token[1]))):
+                represented.add(entry.full or entry.display)
+                break
+            if field == "url":
+                represented.add(value)
+                break
+
+    index = 1
+    for key, (title, token) in candidates.items():
+        if key in represented:
+            continue
+        matching = [item for item in portfolio if title and item["title"] == title and not item.get("url")]
+        if len(matching) == 1:
+            matching[0]["url"] = token
+            continue
+        while f"portfolio-{index}" in used_ids:
+            index += 1
+        portfolio.append({
+            "id": f"portfolio-{index}",
+            "title": title or "作品集",
+            "url": token,
+            "source_text": f"{title} {token}" if title else token,
+        })
+        index += 1
 
 
 def restore_urls(profile: dict, umap: UrlMap) -> tuple[dict, list[str]]:

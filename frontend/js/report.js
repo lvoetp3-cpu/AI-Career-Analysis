@@ -49,13 +49,15 @@
     ];
   }
 
-  function evidenceItem(claim, labels, excerpts) {
+  function evidenceItem(claim, labels, excerpts, links) {
     const refs = claim.evidence_refs.map((ref) => {
       const label = labels[ref.source]?.[ref.path] || sources[ref.source] || '履歷';
       const excerpt = excerpts[ref.source]?.[ref.path];
+      const link = ref.source === 'resume' ? links[ref.path] : null;
       return el('li', {}, [
         text('strong', label),
         ...(excerpt ? [text('p', '分析時的資料片段：' + excerpt)] : []),
+        ...(link ? [el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', text: '開啟履歷中的作品連結' })] : []),
         ...(ref.note ? [text('p', '模型註解：' + ref.note)] : []),
       ]);
     });
@@ -67,14 +69,14 @@
     ]);
   }
 
-  function directionBody(direction, labels, excerpts) {
+  function directionBody(direction, labels, excerpts, links) {
     const claims = direction.fit_evidence;
     const gaps = direction.gaps;
     const risks = direction.risks;
     const plan = direction.action_plan;
     return [
       section('為什麼值得探索', claims.length
-        ? [el('ul', { class: 'report-claims' }, claims.map((item) => evidenceItem(item, labels, excerpts)))]
+        ? [el('ul', { class: 'report-claims' }, claims.map((item) => evidenceItem(item, labels, excerpts, links)))]
         : [text('p', '這個方向目前沒有可呈現的證據。')]),
       section('技能差距', gaps.length ? [el('ul', { class: 'report-gaps' }, gaps.map((gap) =>
         el('li', {}, [
@@ -93,6 +95,8 @@
           list(plan[key].map((step) => el('li', {}, [
             text('strong', step.action),
             text('p', '可檢驗的產出：' + step.deliverable),
+            ...(step.success_criteria ? [text('p', '驗收條件：' + step.success_criteria)] : []),
+            ...(step.decision_rule ? [text('p', '下一步判斷：' + step.decision_rule)] : []),
           ]))),
         ]))),
       ]),
@@ -103,6 +107,7 @@
     const result = report.result;
     const labels = report.evidence_labels || {};
     const excerpts = report.evidence_excerpts || {};
+    const links = report.evidence_links || {};
     const desktop = matchMedia('(min-width: 768px)');
     const directions = [...result.directions].sort((a, b) => a.rank - b.rank);
     const panels = [];
@@ -133,7 +138,7 @@
       const body = el('div', { class: 'report-detail' }, [
         text('h2', direction.rank + '・' + direction.role_name),
         el('div', { class: 'report-print-overview' }, overview(direction).slice(1)),
-        ...directionBody(direction, labels, excerpts),
+        ...directionBody(direction, labels, excerpts, links),
       ]);
       const accordion = el('details', { class: 'report-direction' }, [summary, body]);
       accordion.open = index === 0;

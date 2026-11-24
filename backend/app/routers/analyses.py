@@ -10,7 +10,7 @@ from app.core.errors import AppError, ErrorCode
 from app.core.llm import LLMClient, deadline_in, get_llm
 from app.core.ratelimit import KIND_ANALYSIS
 from app.services.analysis.result import generate, snapshot_for
-from app.services.report import evidence_excerpts, evidence_labels
+from app.services.report import evidence_excerpts, evidence_labels, evidence_links
 from app.services.s2.privacy import consent_required
 
 router = APIRouter(prefix="/api/analyses", tags=["analyses"])
@@ -81,9 +81,9 @@ def create_analysis(
     settings = request.app.state.settings
     model = settings.gemini_model if settings.llm_provider == "gemini" else settings.claude_model
     # A primary key claims one run atomically across workers, even without a new migration.
-    # Changed input gets a new ID, while an existing result keeps its original snapshot.
+    # Changed input or generation rules get a new ID. Existing reports keep their snapshots.
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    run_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-overview/{user_id}/{input_id}/{content}"))
+    run_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-action-criteria/{user_id}/{input_id}/{content}"))
     initial = {"career_input_id": input_id, "input_snapshot": snapshot, "model": model, "schema_version": "0.1"}
     row, claimed = _claim(db, run_id, initial, model)
     if not claimed:
@@ -154,4 +154,5 @@ def get_analysis(analysis_id: UUID, db: Db = Depends(get_db)):
         "career_input_id": row.get("career_input_id"),
         "evidence_labels": labels,
         "evidence_excerpts": evidence_excerpts(labels, snapshot),
+        "evidence_links": evidence_links(labels, snapshot),
     }

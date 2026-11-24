@@ -10,20 +10,22 @@ from .parser import LLMClient, prune_dangling, structure_resume, validate_restor
 from .pdf_text import extract
 from .redact import redact
 from .sections import Section, find_sections
-from .urlmask import UrlMap, restore_urls, tokenize_urls
+from .urlmask import UrlMap, preserve_portfolio, restore_urls, tokenize_urls
 
 _SECTION_MARKER = re.compile(r"^【第 \d+ 頁｜([^】]+)】\s*\n", re.MULTILINE)
 _REVIEW_FIELDS = {"工作經歷": "work_experience", "學歷": "education", "技能與專長": "skills", "專案": "projects"}
 
 
+def prepared_sections(prepared: str):
+    markers = list(_SECTION_MARKER.finditer(prepared))
+    for index, marker in enumerate(markers):
+        end = markers[index + 1].start() if index + 1 < len(markers) else len(prepared)
+        yield marker[1], prepared[marker.end():end].strip()
+
+
 def preserve_autobiography(profile: dict, prepared: str) -> None:
     """Use the cleaned document text for the original-text field."""
-    markers = list(_SECTION_MARKER.finditer(prepared))
-    pieces = [
-        prepared[marker.end():markers[index + 1].start() if index + 1 < len(markers) else len(prepared)].strip()
-        for index, marker in enumerate(markers)
-        if marker[1] == "自傳"
-    ]
+    pieces = [content for title, content in prepared_sections(prepared) if title == "自傳"]
     if pieces:
         profile["autobiography"]["text"] = "\n\n".join(pieces)
 
@@ -92,6 +94,7 @@ def run_parse(
         profile, attempts, n0 = structure_resume(safe, llm, deadline, field_first=bool(sections))
         if sections:
             preserve_autobiography(profile, safe)
+            preserve_portfolio(profile, prepared_sections(safe), umap)
             flag_empty_sections(profile, safe)
         profile, n1 = restore_urls(profile, umap)
         n2 = prune_dangling(profile)

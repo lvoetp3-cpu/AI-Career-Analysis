@@ -131,3 +131,31 @@ def test_nonempty_pdf_sections_omitted_by_model_raise_review_flags():
     assert {"work_experience", "education", "skills"} <= flags.keys()
     assert "projects" not in flags
     assert all("請核對" in msg for msg in flags.values())
+
+
+def test_104_keeps_portfolio_links_omitted_by_model_and_ignores_unrelated_attachments():
+    dynamic = "https://example.test/portfolio"
+    static = "https://drive.google.com/files/portfolio-full-link"
+    with pymupdf.open(stream=layout_pdf(), filetype="pdf") as doc:
+        page = doc.new_page()
+        page.insert_textbox(
+            pymupdf.Rect(30, 30, 540, 780),
+            f"【Portfolio】\n{dynamic}\n附件\n{dynamic}\n動態作品連結\n"
+            "drive.google.com/files/portfolio…\n靜態作品集\n"
+            "https://example.test/cert\n結業證明",
+            fontname="china-t", fontsize=11,
+        )
+        link_area = page.search_for("drive.google.com/files/portfolio")[0]
+        page.insert_link({"kind": pymupdf.LINK_URI, "from": link_area, "uri": static})
+        pdf = doc.tobytes()
+
+    profile = copy.deepcopy(FIX)
+    profile["portfolio"] = [{"id": "portfolio-1", "title": "靜態作品集", "url": None}]
+    llm = MockLLM(profile)
+    result = run_parse(pdf, llm)
+    assert result.ok, result.error_code
+    assert all(url not in llm.prompts[0] for url in (dynamic, static, "example.test/cert"))
+    assert [(item["title"], item["url"]) for item in result.profile["portfolio"]] == [
+        ("靜態作品集", static), ("動態作品連結", dynamic),
+    ]
+    assert len({item["id"] for item in result.profile["portfolio"]}) == 2

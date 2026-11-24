@@ -46,7 +46,12 @@ class RunsDb(FakeDb):
 
 
 def valid_result():
-    action = {"action": "做一個庫存練習", "deliverable": "練習成果"}
+    action = {
+        "action": "用匿名化的庫存紀錄重現一次盤點差異，交由營運同事核對。",
+        "deliverable": "含差異來源和覆核欄位的盤點表。",
+        "success_criteria": "營運同事能從盤點表獨立還原至少一筆差異。",
+        "decision_rule": "可還原就安排試用。若需要口頭解說，先補欄位及數據來源。",
+    }
     return {
         "schema_version": "0.1",
         "career_overview": {
@@ -205,14 +210,18 @@ def test_semantic_validation(issue):
     assert check_result(json.dumps(result), snapshot)[0] is None
 
 
-@pytest.mark.parametrize("issue", ["missing_overview", "unverified_schedule"])
-def test_new_analysis_requires_overview_and_cannot_assume_job_conditions(issue):
+@pytest.mark.parametrize("issue", ["missing_overview", "unverified_schedule", "missing_checkpoint", "blank_decision"])
+def test_new_analysis_rejects_missing_requirements_and_unverified_job_conditions(issue):
     from app.services.analysis.result import evidence_catalog
 
     snapshot = masked_snapshot(snapshot_for(PROFILE_DATA, CAREER_DATA))
     result = valid_result()
     if issue == "missing_overview":
         result.pop("career_overview")
-    else:
+    elif issue == "unverified_schedule":
         result["directions"][0]["preference_fit"]["schedule"] = "match"
+    elif issue == "missing_checkpoint":
+        result["directions"][0]["action_plan"]["day_30"][0].pop("success_criteria")
+    else:
+        result["directions"][0]["action_plan"]["day_30"][0]["decision_rule"] = "  "
     assert check_result(model_response(result), snapshot, evidence_catalog(snapshot))[0] is None

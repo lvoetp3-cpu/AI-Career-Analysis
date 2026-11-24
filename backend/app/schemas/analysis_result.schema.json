@@ -32,7 +32,9 @@
       "required": ["action", "deliverable"],
       "properties": {
         "action": { "type": "string", "maxLength": 160 },
-        "deliverable": { "type": "string", "maxLength": 120, "description": "做完要產出什麼，使其可檢驗" }
+        "deliverable": { "type": "string", "maxLength": 120, "description": "做完要產出什麼，使其可檢驗" },
+        "success_criteria": { "type": "string", "pattern": "\\S", "maxLength": 180, "description": "如何判斷產出或測試結果足以支持方向" },
+        "decision_rule": { "type": "string", "pattern": "\\S", "maxLength": 180, "description": "達標與未達標時各採取什麼下一步" }
       }
     }
   },

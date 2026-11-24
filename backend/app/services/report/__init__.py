@@ -1,6 +1,7 @@
 """Project readable evidence labels without exposing the analysis snapshot."""
 
 import re
+from urllib.parse import urlsplit
 
 from app.services.analysis.result import resolve_evidence_path
 from app.services.resume.redact import redact
@@ -95,3 +96,20 @@ def evidence_excerpts(labels: dict[str, dict[str, str]], snapshot: dict) -> dict
             if excerpt:
                 excerpts.setdefault(source, {})[path] = excerpt if len(excerpt) <= 220 else excerpt[:219] + "…"
     return excerpts
+
+
+def evidence_links(labels: dict[str, dict[str, str]], snapshot: dict) -> dict[str, str]:
+    links = {}
+    for path in labels.get("resume", {}):
+        match = _ROOT.match(path)
+        if not match or match[1] not in {"portfolio", "projects"} or match[2] is None:
+            continue
+        try:
+            value = resolve_evidence_path(snapshot, f"{match[1]}[{match[2]}].url")
+            if isinstance(value, str):
+                url = urlsplit(value)
+                if url.scheme in {"https", "http"} and url.hostname:
+                    links[path] = value
+        except (KeyError, IndexError, ValueError):
+            continue
+    return links
