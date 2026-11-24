@@ -219,9 +219,11 @@ def test_injection_resume_cannot_change_output_format():
 def test_dangling_refs_dropped():
     p = copy.deepcopy(FIX)
     if p["skills"]:
-        p["skills"][0]["linked_ids"] = ["work-999"]
+        p["skills"][0]["linked_ids"] = ["work-999", p["education"][0]["id"]]
+    p["work_experience"][0]["related_project_ids"] = [p["education"][0]["id"]]
     r = run_parse(make_pdf(), MockLLM(p))
-    assert r.ok and all("work-999" not in s.get("linked_ids", []) for s in r.profile["skills"])
+    assert r.ok and r.profile["skills"][0]["linked_ids"] == []
+    assert r.profile["work_experience"][0]["related_project_ids"] == []
 
 
 # ---- 輸出容錯 ----

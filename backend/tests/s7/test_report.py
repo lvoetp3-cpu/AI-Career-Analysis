@@ -23,6 +23,7 @@ def test_owner_report_includes_labels_but_keeps_snapshot_private(scenario):
     assert run["career_input_id"] == CAREER
     assert run["result"] == valid_result()
     assert run["evidence_labels"] == {"resume": {"work_experience[0].title": "工作經歷：虛構紙飛機商店"}}
+    assert run["evidence_excerpts"] == {"resume": {"work_experience[0].title": "庫存助理"}}
     assert "input_snapshot" not in run
     assert len(llm.calls) == 1
     assert client.get("/report.html").is_success

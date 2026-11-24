@@ -161,9 +161,10 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *
 
 
 def prune_dangling(profile: dict) -> list[str]:
-    ids = {x["id"] for sec in ("work_experience", "education", "skills", "projects", "portfolio") for x in profile.get(sec, []) if "id" in x}
+    projects = {row["id"] for row in profile.get("projects", [])}
+    work = {row["id"] for row in profile.get("work_experience", [])}
     dropped = 0
-    for sec, key in (("skills", "linked_ids"), ("work_experience", "related_project_ids")):
+    for sec, key, ids in (("skills", "linked_ids", work | projects), ("work_experience", "related_project_ids", projects)):
         for x in profile.get(sec, []):
             if key in x:
                 keep = [r for r in x[key] if r in ids]

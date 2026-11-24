@@ -105,3 +105,29 @@ def test_complete_project_url_survives_without_pdf_link_annotation():
     _, mapping = tokenize_urls(url, [])
     restored, _ = restore_urls({"projects": [{"url": "[URL-1]"}]}, mapping)
     assert restored["projects"][0]["url"] == url
+
+
+def test_bilingual_sections_end_the_autobiography():
+    sections = find_sections([
+        "學歷\n虛構學校\n工作經驗\n虛構公司\n自傳\n自我介紹第二行仍在。",
+        "跨頁接續自傳。\n【Portfolio】\nhttps://example.test/demo\n【Experience Highlights】\n摘要\n"
+        "【Independent Projects】\n虛構盤點專案",
+    ])
+    assert [(section.name, section.text) for section in sections] == [
+        ("學歷", "虛構學校"), ("工作經歷", "虛構公司"), ("自傳", "自我介紹第二行仍在。"),
+        ("自傳", "跨頁接續自傳。"), ("作品集", "https://example.test/demo"),
+        ("經歷摘要", "摘要"), ("專案", "虛構盤點專案"),
+    ]
+
+
+def test_nonempty_pdf_sections_omitted_by_model_raise_review_flags():
+    profile = copy.deepcopy(FIX)
+    for field in ("work_experience", "education", "skills", "projects"):
+        profile[field] = []
+    profile["missing_flags"] = []
+    result = run_parse(layout_pdf(), MockLLM(profile))
+    assert result.ok
+    flags = {flag["field_path"]: flag["message"] for flag in result.profile["missing_flags"]}
+    assert {"work_experience", "education", "skills"} <= flags.keys()
+    assert "projects" not in flags
+    assert all("請核對" in msg for msg in flags.values())

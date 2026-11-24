@@ -49,6 +49,11 @@ def valid_result():
     action = {"action": "做一個庫存練習", "deliverable": "練習成果"}
     return {
         "schema_version": "0.1",
+        "career_overview": {
+            "assessment": "盤點經驗是探索資料工作的起點。",
+            "first_move": "先用庫存助理經驗探索資料助理職缺。",
+            "alternative": "可用相同經驗探索庫存營運工作。",
+        },
         "directions": [
             {
                 "rank": rank, "role_name": name, "summary": "探索資料整理",
@@ -198,3 +203,16 @@ def test_semantic_validation(issue):
         direction["preference_fit"]["salary"] = "match"
     snapshot = masked_snapshot(snapshot_for(PROFILE_DATA, CAREER_DATA))
     assert check_result(json.dumps(result), snapshot)[0] is None
+
+
+@pytest.mark.parametrize("issue", ["missing_overview", "unverified_schedule"])
+def test_new_analysis_requires_overview_and_cannot_assume_job_conditions(issue):
+    from app.services.analysis.result import evidence_catalog
+
+    snapshot = masked_snapshot(snapshot_for(PROFILE_DATA, CAREER_DATA))
+    result = valid_result()
+    if issue == "missing_overview":
+        result.pop("career_overview")
+    else:
+        result["directions"][0]["preference_fit"]["schedule"] = "match"
+    assert check_result(model_response(result), snapshot, evidence_catalog(snapshot))[0] is None

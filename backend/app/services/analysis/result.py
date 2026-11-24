@@ -18,6 +18,7 @@ log = logging.getLogger(__name__)
 _SCHEMA = json.loads((Path(__file__).resolve().parents[2] / "schemas" / "analysis_result.schema.json").read_text(encoding="utf-8"))
 _VALIDATOR = Draft202012Validator(_SCHEMA)
 _MODEL_SCHEMA = deepcopy(_SCHEMA)
+_MODEL_SCHEMA["required"].append("career_overview")
 _MODEL_SCHEMA["$defs"]["evidence_ref"] = {
     "type": "object", "additionalProperties": False, "required": ["evidence_id"],
     "properties": {
@@ -89,7 +90,7 @@ def masked_snapshot(snapshot: dict) -> dict:
     return mask(snapshot)
 
 
-def _resolve(data: dict, path: str):
+def resolve_evidence_path(data: dict, path: str):
     if len(path) > 256 or not _PATH.fullmatch(path):
         raise KeyError(path)
     for field, index in re.findall(r"([a-z_][a-z_0-9]*)(?:\[([0-9]+)\])?", path):
@@ -116,7 +117,7 @@ def _valid_reference(ref: dict, snapshot: dict) -> bool:
     elif root in {"career_input", "autobiography", "schema_version"}:
         return False
     try:
-        return _resolve(snapshot, path) not in (None, "", [], {})
+        return resolve_evidence_path(snapshot, path) not in (None, "", [], {})
     except (KeyError, IndexError):
         return False
 
@@ -215,6 +216,9 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
                 return None, "差距只列出已評技能，使用原始技能名稱及正確級別。"
         if direction["preference_fit"]["salary"] != "unknown":
             return None, "薪資吻合度固定為 unknown。"
+        if catalog is not None and any(direction["preference_fit"][key] != "unknown"
+                                       for key in ("employment_type", "work_mode", "schedule")):
+            return None, "輸入沒有特定職缺條件；雇用型態、工作模式與時間安排都必須填 unknown。"
     if _contains_forbidden_text(result):
         return None, "移除年資評價、空窗、轉職頻率、年齡、錄取機率、薪資行情與匹配分數。"
     return result, ""

@@ -2,6 +2,9 @@
 
 import re
 
+from app.services.analysis.result import resolve_evidence_path
+from app.services.resume.redact import redact
+
 _LABELS = {
     "basics": "履歷摘要",
     "work_experience": "工作經歷",
@@ -25,6 +28,10 @@ _NAMED_FIELDS = {
 }
 _ROOT = re.compile(r"^([a-z_]+)(?:\[([0-9]{1,6})\])?(?:\.|$)")
 _RATING = re.compile(r"^career_input\.skill_ratings\[([0-9]{1,6})\](?:\.|$)")
+_EXCERPT_FIELDS = (
+    "title", "name", "company", "school", "headline", "degree", "text",
+    "responsibilities", "achievements", "description", "outcomes", "rating",
+)
 
 
 def _item_name(items, index: int, fields: tuple[str, ...]) -> str | None:
@@ -64,3 +71,27 @@ def evidence_labels(result: dict, snapshot: dict) -> dict[str, dict[str, str]]:
             for ref in claim.get("evidence_refs", []):
                 labels.setdefault(ref["source"], {})[ref["path"]] = _label(ref, snapshot)
     return labels
+
+
+def evidence_excerpts(labels: dict[str, dict[str, str]], snapshot: dict) -> dict[str, dict[str, str]]:
+    def render(value) -> str:
+        if isinstance(value, str):
+            return value.strip()
+        if isinstance(value, int) and not isinstance(value, bool):
+            return str(value)
+        if isinstance(value, list):
+            return "；".join(part for item in value if isinstance(item, str) and (part := render(item)))
+        if isinstance(value, dict):
+            return "；".join(part for field in _EXCERPT_FIELDS if (part := render(value.get(field))))
+        return ""
+
+    excerpts = {}
+    for source, paths in labels.items():
+        for path in paths:
+            try:
+                excerpt, _ = redact(render(resolve_evidence_path(snapshot, path)))
+            except (KeyError, IndexError):
+                continue
+            if excerpt:
+                excerpts.setdefault(source, {})[path] = excerpt if len(excerpt) <= 220 else excerpt[:219] + "…"
+    return excerpts

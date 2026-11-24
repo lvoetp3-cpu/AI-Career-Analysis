@@ -13,6 +13,7 @@ from .sections import Section, find_sections
 from .urlmask import UrlMap, restore_urls, tokenize_urls
 
 _SECTION_MARKER = re.compile(r"^【第 \d+ 頁｜([^】]+)】\s*\n", re.MULTILINE)
+_REVIEW_FIELDS = {"工作經歷": "work_experience", "學歷": "education", "技能與專長": "skills", "專案": "projects"}
 
 
 def preserve_autobiography(profile: dict, prepared: str) -> None:
@@ -25,6 +26,18 @@ def preserve_autobiography(profile: dict, prepared: str) -> None:
     ]
     if pieces:
         profile["autobiography"]["text"] = "\n\n".join(pieces)
+
+
+def flag_empty_sections(profile: dict, prepared: str) -> None:
+    flags = profile["missing_flags"]
+    flagged = {flag["field_path"] for flag in flags}
+    for title in dict.fromkeys(_SECTION_MARKER.findall(prepared)):
+        field = _REVIEW_FIELDS.get(title)
+        if field and not profile.get(field) and field not in flagged:
+            flags.append({
+                "field_path": field, "reason": "missing",
+                "message": f"讀取到「{title}」段落，但沒有整理出項目。請核對原始履歷，並視需要補填。",
+            })
 
 
 @dataclass
@@ -79,6 +92,7 @@ def run_parse(
         profile, attempts, n0 = structure_resume(safe, llm, deadline, field_first=bool(sections))
         if sections:
             preserve_autobiography(profile, safe)
+            flag_empty_sections(profile, safe)
         profile, n1 = restore_urls(profile, umap)
         n2 = prune_dangling(profile)
         restored_truncated = validate_restored(profile)

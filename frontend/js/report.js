@@ -49,10 +49,15 @@
     ];
   }
 
-  function evidenceItem(claim, labels) {
+  function evidenceItem(claim, labels, excerpts) {
     const refs = claim.evidence_refs.map((ref) => {
       const label = labels[ref.source]?.[ref.path] || sources[ref.source] || '履歷';
-      return el('li', {}, [text('strong', label), ...(ref.note ? [text('p', ref.note)] : [])]);
+      const excerpt = excerpts[ref.source]?.[ref.path];
+      return el('li', {}, [
+        text('strong', label),
+        ...(excerpt ? [text('p', '分析時的資料片段：' + excerpt)] : []),
+        ...(ref.note ? [text('p', '模型註解：' + ref.note)] : []),
+      ]);
     });
     return el('li', { class: 'report-claim' }, [
       text('span', strengths[claim.strength], 'report-tag report-strength--' + claim.strength),
@@ -62,14 +67,14 @@
     ]);
   }
 
-  function directionBody(direction, labels) {
+  function directionBody(direction, labels, excerpts) {
     const claims = direction.fit_evidence;
     const gaps = direction.gaps;
     const risks = direction.risks;
     const plan = direction.action_plan;
     return [
       section('為什麼值得探索', claims.length
-        ? [el('ul', { class: 'report-claims' }, claims.map((item) => evidenceItem(item, labels)))]
+        ? [el('ul', { class: 'report-claims' }, claims.map((item) => evidenceItem(item, labels, excerpts)))]
         : [text('p', '這個方向目前沒有可呈現的證據。')]),
       section('技能差距', gaps.length ? [el('ul', { class: 'report-gaps' }, gaps.map((gap) =>
         el('li', {}, [
@@ -97,6 +102,7 @@
   function render(report) {
     const result = report.result;
     const labels = report.evidence_labels || {};
+    const excerpts = report.evidence_excerpts || {};
     const desktop = matchMedia('(min-width: 768px)');
     const directions = [...result.directions].sort((a, b) => a.rank - b.rank);
     const panels = [];
@@ -127,7 +133,7 @@
       const body = el('div', { class: 'report-detail' }, [
         text('h2', direction.rank + '・' + direction.role_name),
         el('div', { class: 'report-print-overview' }, overview(direction).slice(1)),
-        ...directionBody(direction, labels),
+        ...directionBody(direction, labels, excerpts),
       ]);
       const accordion = el('details', { class: 'report-direction' }, [summary, body]);
       accordion.open = index === 0;
