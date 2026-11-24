@@ -83,6 +83,7 @@ def test_parse_requests_gemini_json_mode_and_retries_truncated_text(settings, ca
         outcome = run_parse(layout_pdf(), llm)
     assert outcome.ok and outcome.attempts == 2
     assert all(r["generationConfig"]["responseMimeType"] == "application/json" for r in requests)
+    assert [r["generationConfig"]["maxOutputTokens"] for r in requests] == [8192, 16384]
     assert "縮短重複敘述與原文片段" in requests[1]["contents"][0]["parts"][0]["text"]
     assert "llm_output_truncated provider=gemini reason=MAX_TOKENS" in caplog.text
     assert '{"work_experience": [' not in caplog.text

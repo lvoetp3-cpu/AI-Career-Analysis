@@ -9,7 +9,7 @@ from typing import Protocol
 
 from jsonschema import Draft202012Validator
 
-from app.core.llm import GeminiLLMClient
+from app.core.llm import GeminiLLMClient, LLMOutputTruncatedError
 
 from .errors import ParseError
 from .sections import FIELD_GUIDE, fill_missing_fields
@@ -116,6 +116,7 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *
     if field_first:
         user += "\n\n" + FIELD_GUIDE
     problem = ""
+    retry_truncated = False
     for attempt in (1, 2):
         prompt = user if not problem else f"{user}\n\n上一次輸出有以下問題，請修正後重新輸出完整 JSON：\n{problem}"
         if deadline is not None and time.monotonic() >= deadline:
@@ -123,9 +124,15 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *
             raise ParseError("LLM_ERROR")
         try:
             if isinstance(llm, GeminiLLMClient):
-                raw = llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline, json_output=True)
+                raw = llm.complete(
+                    SYSTEM_PROMPT, prompt, deadline=deadline, json_output=True, retry_truncated=retry_truncated,
+                )
             else:
                 raw = llm.complete(SYSTEM_PROMPT, prompt) if deadline is None else llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline)
+        except LLMOutputTruncatedError:
+            retry_truncated = True
+            problem = "上次輸出超過長度上限。保留每筆可辨識的經歷與日期，縮短重複敘述與原文片段，確保 JSON 完整結束。"
+            continue
         except Exception:
             log.warning("llm_call_failed attempt=%d", attempt)
             raise ParseError("LLM_ERROR")

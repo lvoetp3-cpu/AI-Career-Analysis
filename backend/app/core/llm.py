@@ -40,6 +40,10 @@ class LLMTimeoutError(LLMError):
     pass
 
 
+class LLMOutputTruncatedError(LLMError):
+    pass
+
+
 class LLMClient(Protocol):
     def complete(self, system: str, user: str, *, deadline: float | None = None) -> str: ...
 
@@ -189,8 +193,12 @@ class GeminiLLMClient:
 
     def complete(
         self, system: str, user: str, *, deadline: float | None = None, json_output: bool = False,
+        retry_truncated: bool = False,
     ) -> str:
-        gen_config: dict[str, Any] = {"maxOutputTokens": self._max_tokens}
+        max_tokens = self._max_tokens
+        if retry_truncated:
+            max_tokens = max(max_tokens, min(16_384, max_tokens * 2))
+        gen_config: dict[str, Any] = {"maxOutputTokens": max_tokens}
         if json_output:
             gen_config["responseMimeType"] = "application/json"
         if self._thinking_budget is not None:
@@ -236,7 +244,9 @@ class GeminiLLMClient:
         try:
             candidate = resp.json()["candidates"][0]
             if candidate.get("finishReason") == "MAX_TOKENS":
-                log.warning("llm_output_truncated provider=gemini reason=MAX_TOKENS")
+                log.warning("llm_output_truncated provider=gemini reason=MAX_TOKENS max_output_tokens=%d", max_tokens)
+                if json_output:
+                    raise LLMOutputTruncatedError()
             parts = candidate["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
