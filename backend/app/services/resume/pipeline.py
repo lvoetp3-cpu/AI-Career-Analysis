@@ -5,7 +5,7 @@ from typing import Callable
 
 from .errors import ParseError
 from .namemask import mask_names, parse_variants
-from .parser import LLMClient, prune_dangling, schema_errors, structure_resume
+from .parser import LLMClient, prune_dangling, structure_resume, validate_restored
 from .pdf_text import extract
 from .redact import redact
 from .sections import Section, find_sections
@@ -64,8 +64,9 @@ def run_parse(
         profile, attempts, n0 = structure_resume(safe, llm, deadline, field_first=bool(sections))
         profile, n1 = restore_urls(profile, umap)
         n2 = prune_dangling(profile)
-        if schema_errors(profile):  # 還原後仍須合 Schema
-            raise ParseError("SCHEMA_INVALID")
+        restored_truncated = validate_restored(profile)
+        if restored_truncated:
+            n1.append(f"restored_text_truncated={restored_truncated}")
         notes = ["unicode_selective_normalized", "pii_redacted_before_llm:" + ",".join(f"{k}={v}" for k, v in sorted(counts.items()))]
         if not name_variants:
             notes.append("name_masking_skipped_rule_based_only")

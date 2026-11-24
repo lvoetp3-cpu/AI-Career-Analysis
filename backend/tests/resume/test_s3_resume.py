@@ -166,6 +166,21 @@ def test_ok_first_try():
     assert r.ok and llm.calls == 1 and r.attempts == 1 and r.profile["parse_notes"]
 
 
+def test_url_restoration_does_not_invalidate_source_text():
+    profile = profile_with()
+    profile["work_experience"][0]["source_text"] = "作品說明 [URL-1]"
+    long_url = "https://example.test/" + "demo" * 70
+    pdf = make_pdf(text="虛構作品展示與庫存分析經驗。\n" * 10, link=False)
+    with pymupdf.open(stream=pdf, filetype="pdf") as doc:
+        doc[0].insert_text((40, 600), long_url, fontsize=2)
+        pdf = doc.tobytes()
+    llm = MockLLM(profile)
+    result = run_parse(pdf, llm)
+    assert result.ok and llm.calls == 1
+    assert len(result.profile["work_experience"][0]["source_text"]) == 200
+    assert "restored_text_truncated=1" in result.notes
+
+
 def test_retry_success_includes_error_summary(caplog):
     bad = copy.deepcopy(FIX); bad["phone"] = FAKE_VALUE
     llm = MockLLM(bad, FIX)

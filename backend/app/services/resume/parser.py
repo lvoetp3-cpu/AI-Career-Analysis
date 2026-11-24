@@ -91,6 +91,21 @@ def schema_errors(data) -> list[str]:
     return _error_messages(_violations(data))
 
 
+def schema_diagnostic(violations) -> str:
+    # Schema paths describe the fixed schema, never values or keys from the model output.
+    return ",".join(dict.fromkeys("/".join(map(str, e.absolute_schema_path)) for e in violations))
+
+
+def validate_restored(profile: dict) -> int:
+    """Reapply length limits after URL tokens expand back into source text."""
+    count = repair_max_lengths(profile)
+    violations = _violations(profile)
+    if violations:
+        log.warning("schema_invalid_after_restore reason=%s", schema_diagnostic(violations))
+        raise ParseError("SCHEMA_INVALID")
+    return count
+
+
 def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *, field_first: bool = False) -> tuple[dict, int, list[str]]:
     """回傳 (資料, 嘗試次數, 處理記錄)。LLM 呼叫失敗直接 LLM_ERROR（core/llm.py 已含重試）；Schema 不合則附錯誤摘要重試一次。
     deadline（time.monotonic() 的絕對時間）讓兩次呼叫共用同一個總時限：已過期就不再呼叫，回 LLM_ERROR。
@@ -127,8 +142,7 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *
                 log.info("schema_ok attempt=%d", attempt)
                 return data, attempt, notes
             problem = "\n".join(_error_messages(violations))
-            # Schema paths describe the fixed schema, never values or keys from the model output.
-            diagnostic = ",".join(dict.fromkeys("/".join(map(str, e.absolute_schema_path)) for e in violations))
+            diagnostic = schema_diagnostic(violations)
         remaining = round(max(0, deadline - time.monotonic()), 1) if deadline is not None else None
         log.warning("schema_invalid attempt=%d reason=%s remaining_seconds=%s", attempt, diagnostic, remaining)
     raise ParseError("SCHEMA_INVALID")
