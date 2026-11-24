@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 
 import httpx
+import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 
@@ -77,16 +78,17 @@ def test_resets_next_day_taipei(settings, user_a):
     assert today_taipei(now["t"]).isoformat() == "2026-11-11"
 
 
-def test_disabled_parse_limit_does_not_use_usage_store(settings, user_a):
+@pytest.mark.parametrize(("disabled", "enabled"), [("parse", "analysis"), ("analysis", "parse")])
+def test_disabled_limit_does_not_use_usage_store(settings, user_a, disabled, enabled):
     from dataclasses import replace
     from unittest.mock import Mock
 
     store = Mock(spec=InMemoryUsageStore)
-    limiter = RateLimiter(replace(settings, rate_limit_parse_per_day=0), store)
-    for _ in range(7):
-        limiter.consume(user_a, "parse")
+    limiter = RateLimiter(replace(settings, **{f"rate_limit_{disabled}_per_day": 0}), store)
+    for _ in range(11):
+        limiter.consume(user_a, disabled)
     store.consume.assert_not_called()
-    limiter.consume(user_a, "analysis")
+    limiter.consume(user_a, enabled)
     store.consume.assert_called_once()
 
 

@@ -218,7 +218,7 @@ def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
     app.state.rate_limiter._limits["analysis"] = 2
     assert client.post("/api/analyses", json=body).status_code == 429
     assert len(llm.calls) == 3 and len(db.tables["career_inputs"]) == 1
-    app.state.rate_limiter._limits["analysis"] = 10
+    app.state.rate_limiter._limits["analysis"] = 0
     assert client.post("/api/analyses", json=body).json()["analysis_id"] == run["id"]
     assert run["status"] == "succeeded"
 

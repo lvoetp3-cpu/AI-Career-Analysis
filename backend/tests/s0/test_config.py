@@ -53,14 +53,15 @@ def test_overrides_and_origins():
 
 @pytest.mark.parametrize("extra", [{"ALLOWED_ORIGINS": "*"}, {"ALLOWED_ORIGINS": "localhost:5500"},
                                    {"SUPABASE_URL": "abc.supabase.co"}, {"RATE_LIMIT_PARSE_PER_DAY": "-1"},
-                                   {"RATE_LIMIT_ANALYSIS_PER_DAY": "0"}])
+                                   {"RATE_LIMIT_ANALYSIS_PER_DAY": "-1"}])
 def test_invalid_values_rejected(extra):
     with pytest.raises(ConfigError):
         load_settings({**BASE, **extra})
 
 
-def test_parse_limit_can_be_disabled():
-    assert load_settings({**BASE, "RATE_LIMIT_PARSE_PER_DAY": "0"}).rate_limit_parse_per_day == 0
+def test_daily_limits_can_be_disabled():
+    settings = load_settings({**BASE, "RATE_LIMIT_PARSE_PER_DAY": "0", "RATE_LIMIT_ANALYSIS_PER_DAY": "0"})
+    assert (settings.rate_limit_parse_per_day, settings.rate_limit_analysis_per_day) == (0, 0)
 
 
 def test_create_app_exits_with_variable_name(monkeypatch, tmp_path):
