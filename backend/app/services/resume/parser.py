@@ -10,6 +10,7 @@ from typing import Protocol
 from jsonschema import Draft202012Validator
 
 from .errors import ParseError
+from .sections import FIELD_GUIDE, fill_missing_fields
 
 log = logging.getLogger("resume_parser")  # 只記次數與錯誤碼
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "resume_profile.schema.json"
@@ -90,11 +91,13 @@ def schema_errors(data) -> list[str]:
     return _error_messages(_violations(data))
 
 
-def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -> tuple[dict, int, list[str]]:
+def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *, field_first: bool = False) -> tuple[dict, int, list[str]]:
     """回傳 (資料, 嘗試次數, 處理記錄)。LLM 呼叫失敗直接 LLM_ERROR（core/llm.py 已含重試）；Schema 不合則附錯誤摘要重試一次。
     deadline（time.monotonic() 的絕對時間）讓兩次呼叫共用同一個總時限：已過期就不再呼叫，回 LLM_ERROR。
     沒傳 deadline 時行為與舊版相同（呼叫 llm.complete 時不帶 deadline 參數）。"""
     user = f"<resume>\n{text}\n</resume>\n\n請依 Schema 輸出 JSON。Schema：\n{_schema_text()}"
+    if field_first:
+        user += "\n\n" + FIELD_GUIDE
     problem = ""
     for attempt in (1, 2):
         prompt = user if not problem else f"{user}\n\n上一次輸出有以下問題，請修正後重新輸出完整 JSON：\n{problem}"
@@ -114,6 +117,8 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -
         else:
             notes: list[str] = []
             if isinstance(data, dict):
+                if field_first:
+                    fill_missing_fields(data)
                 n = repair_max_lengths(data)
                 if n:
                     notes.append(f"overlength_text_truncated={n}")

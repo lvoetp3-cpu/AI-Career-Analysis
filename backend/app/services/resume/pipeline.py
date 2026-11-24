@@ -1,4 +1,5 @@
 """解析流程總入口（純函式；不碰資料庫與儲存，由路由層負責）。"""
+from collections import Counter
 from dataclasses import dataclass, field
 from typing import Callable
 
@@ -7,6 +8,7 @@ from .namemask import mask_names, parse_variants
 from .parser import LLMClient, prune_dangling, schema_errors, structure_resume
 from .pdf_text import extract
 from .redact import redact
+from .sections import Section, find_sections
 from .urlmask import UrlMap, restore_urls, tokenize_urls
 
 
@@ -20,9 +22,19 @@ class ParseOutcome:
     attempts: int = 0
 
 
-def prepare_text(text: str, links: list[str], name_raw: str | None) -> tuple[str, UrlMap, dict[str, int]]:
+def prepare_text(text: str, links: list[str], name_raw: str | None, *, sections: list[Section] | None = None) -> tuple[str, UrlMap, dict[str, int]]:
     """遮蔽順序：規則式個資（含 Email、社群網址）→ 其餘網址代號化 → 姓名。"""
-    safe, counts = redact(text)
+    if sections:
+        counts = Counter()
+        blocks = []
+        for section in sections:
+            cleaned, removed = redact(section.text)
+            counts.update(removed)
+            if cleaned.strip():
+                blocks.append(f"【第 {section.page} 頁｜{section.name}】\n{cleaned.strip()}")
+        safe = "\n\n".join(blocks)
+    else:
+        safe, counts = redact(text)
     safe, umap = tokenize_urls(safe, links)
     safe, n = mask_names(safe, parse_variants(name_raw))
     if len(umap):
@@ -45,10 +57,11 @@ def run_parse(
     路由層用它來扣每日額度，所以本機驗證不通過的檔案不會扣額度。它丟出的例外（如 RATE_LIMITED）不會被吞掉。"""
     try:
         ex = extract(pdf_bytes)
-        safe, umap, counts = prepare_text(ex.text, ex.links, name_variants)
+        sections = find_sections(ex.pages)
+        safe, umap, counts = prepare_text(ex.text, ex.links, name_variants, sections=sections)
         if before_llm is not None:
             before_llm()
-        profile, attempts, n0 = structure_resume(safe, llm, deadline)
+        profile, attempts, n0 = structure_resume(safe, llm, deadline, field_first=bool(sections))
         profile, n1 = restore_urls(profile, umap)
         n2 = prune_dangling(profile)
         if schema_errors(profile):  # 還原後仍須合 Schema
