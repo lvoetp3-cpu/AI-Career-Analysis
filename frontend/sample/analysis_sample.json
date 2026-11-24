@@ -1,0 +1,190 @@
+{
+  "status": "succeeded",
+  "result": {
+    "schema_version": "0.1",
+    "directions": [
+      {
+        "rank": 1,
+        "role_name": "營運資料分析",
+        "summary": "把盤點與排班經驗用在例行資料整理，協助團隊看見需要改善的流程。",
+        "fit_evidence": [
+          {
+            "claim": "整理過品項與進貨紀錄",
+            "strength": "sufficient",
+            "strength_reason": "每週整理庫存並比對到貨數量，有可檢視的流程與產出。",
+            "evidence_refs": [
+              {
+                "source": "resume",
+                "path": "work_experience[0]",
+                "note": "虛構履歷記載每週盤點、進貨整理與例行交接。"
+              }
+            ]
+          }
+        ],
+        "gaps": [
+          {
+            "skill": "資料視覺化",
+            "current_self_level": 2,
+            "why_it_matters": "用圖表讓庫存變化更容易閱讀。",
+            "priority": "high"
+          }
+        ],
+        "preference_fit": {
+          "salary": "unknown",
+          "employment_type": "match",
+          "work_mode": "partial",
+          "schedule": "unknown",
+          "note": "範例優先探索全職工作，實際工作條件仍須向雇主確認。"
+        },
+        "risks": [
+          "履歷尚未描述如何驗證報表的準確性。"
+        ],
+        "action_plan": {
+          "day_30": [
+            {
+              "action": "整理七天的虛構進貨資料",
+              "deliverable": "欄位定義與可重跑的清理表"
+            }
+          ],
+          "day_60": [
+            {
+              "action": "製作庫存趨勢圖",
+              "deliverable": "附圖例與更新日期的單頁儀表板"
+            }
+          ],
+          "day_90": [
+            {
+              "action": "請一位讀者重跑報表",
+              "deliverable": "紀錄讀者遇到的問題與修訂清單"
+            }
+          ]
+        }
+      },
+      {
+        "rank": 2,
+        "role_name": "採購助理",
+        "summary": "從進貨記錄與供應商聯繫切入，練習把查詢、比價與交付資訊整理在一起。",
+        "fit_evidence": [
+          {
+            "claim": "熟悉進貨資訊的例行整理",
+            "strength": "partial",
+            "strength_reason": "已有庫存紀錄，但履歷未列出比價、詢價或供應商評估的例子。",
+            "evidence_refs": [
+              {
+                "source": "resume",
+                "path": "work_experience[0]",
+                "note": "虛構履歷記載每週盤點、進貨整理與例行交接。"
+              }
+            ]
+          }
+        ],
+        "gaps": [
+          {
+            "skill": "採購詢價",
+            "current_self_level": null,
+            "why_it_matters": "留下可以比較不同交期與條件的書面紀錄。",
+            "priority": "medium"
+          }
+        ],
+        "preference_fit": {
+          "salary": "unknown",
+          "employment_type": "match",
+          "work_mode": "partial",
+          "schedule": "unknown",
+          "note": "範例優先探索全職工作，實際工作條件仍須向雇主確認。"
+        },
+        "risks": [
+          "目前無法判斷是否曾獨立與供應商議價。"
+        ],
+        "action_plan": {
+          "day_30": [
+            {
+              "action": "設計一份詢價紀錄表",
+              "deliverable": "包含交期與付款條件的空白範本"
+            }
+          ],
+          "day_60": [
+            {
+              "action": "模擬比較三家供應商",
+              "deliverable": "附取捨理由的比較單"
+            }
+          ],
+          "day_90": [
+            {
+              "action": "整理一套採購交接步驟",
+              "deliverable": "供下一位同事重跑的流程清單"
+            }
+          ]
+        }
+      },
+      {
+        "rank": 3,
+        "role_name": "服務流程設計",
+        "summary": "把日常行政經驗轉成流程圖，找出同事交接最容易遺漏的資訊。",
+        "fit_evidence": [
+          {
+            "claim": "有交接情境可作為流程觀察起點",
+            "strength": "insufficient",
+            "strength_reason": "履歷提到整理盤點工作，尚無實際訪談或改善前後的紀錄。",
+            "evidence_refs": [
+              {
+                "source": "resume",
+                "path": "work_experience[0]",
+                "note": "虛構履歷記載每週盤點、進貨整理與例行交接。"
+              }
+            ]
+          }
+        ],
+        "gaps": [
+          {
+            "skill": "流程訪談",
+            "current_self_level": 1,
+            "why_it_matters": "用具體案例找出現況與交接障礙。",
+            "priority": "high"
+          }
+        ],
+        "preference_fit": {
+          "salary": "unknown",
+          "employment_type": "match",
+          "work_mode": "partial",
+          "schedule": "unknown",
+          "note": "範例優先探索全職工作，實際工作條件仍須向雇主確認。"
+        },
+        "risks": [
+          "流程改善需要實際驗證，範例中尚無測試結果。"
+        ],
+        "action_plan": {
+          "day_30": [
+            {
+              "action": "畫出一條盤點交接流程",
+              "deliverable": "一張標註角色與交付物的流程圖"
+            }
+          ],
+          "day_60": [
+            {
+              "action": "訪談兩位模擬交接角色",
+              "deliverable": "一份去識別化的觀察紀錄"
+            }
+          ],
+          "day_90": [
+            {
+              "action": "測試一版交接清單",
+              "deliverable": "一份修正前後的對照表"
+            }
+          ]
+        }
+      }
+    ],
+    "data_gaps": [
+      {
+        "topic": "流程改善的成果",
+        "message": "可補充做過哪些整理、如何檢查成果，以及交接的人是否能重跑。"
+      }
+    ]
+  },
+  "evidence_labels": {
+    "resume": {
+      "work_experience[0]": "工作經歷：虛構紙飛機文具店"
+    }
+  }
+}

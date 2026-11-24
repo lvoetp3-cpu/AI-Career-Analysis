@@ -19,7 +19,7 @@
 <main class="container">
 <article class="page-wide policy">
 <h1>隱私說明</h1>
-<p class="text-muted">版本 2026-11-18。這頁用白話寫清楚：我們收什麼、不收什麼、資料會去哪裡、你怎麼把它刪掉。</p>
+<p class="text-muted">版本 2026-11-23。這頁用白話寫清楚：我們收什麼、不收什麼、資料會去哪裡、你怎麼把它刪掉。</p>
 <div class="test-warning" role="note"><strong>這是測試版本，請勿上傳含真實個資的履歷。</strong>目前使用免費額度，送出的內容可能被供應商用於改善產品，並由人工審閱。測試與展示請只用虛構的履歷。</div>
 
 <h2>我們會收集什麼</h2>
@@ -55,7 +55,7 @@
 
 <h2>原始檔案什麼時候刪除</h2>
 <ul>
- <li>你在「確認與編修」按下確認後，原始 PDF 會立即刪除。</li>
+ <li>你在「確認與編修」按下確認時，系統會嘗試刪除原始 PDF。若畫面顯示刪除失敗，選擇「回去繼續修改」，再按「確認並繼續」重試。</li>
  <li>如果刪除失敗，系統會記錄並自動重試，不會默默放著。</li>
  <li>系統日誌只記錄錯誤代碼、次數和耗時，不記錄履歷內容或 AI 的輸入輸出。</li>
 </ul>
@@ -66,7 +66,7 @@
 <h2>如何刪除你的資料</h2>
 <p>登入後到<a href="settings.html">帳號設定</a>，按「刪除我的資料」，輸入「刪除」確認即可。會刪除上列所有資料與檔案；帳號本身（Email 與密碼）會保留，你可以再次使用。</p>
 
-<section class="card" id="consent-card" aria-labelledby="consent-h" style="margin-top:2rem">
+<section class="card" id="consent-card" data-privacy-version="2026-11-23" aria-labelledby="consent-h" style="margin-top:2rem">
  <h2 id="consent-h" style="margin-top:0">同意</h2>
  <div id="state"></div>
  <div id="need-login" hidden><p>請先登入，才能送出同意。</p><a class="btn btn--primary" id="login-link" href="login.html?next=privacy.html">登入 / 註冊</a></div>
@@ -77,7 +77,7 @@
  </form>
 </section>
 </article></main>
-<footer class="site-footer"><div class="container"><p>履歷文字會傳給 AI 供應商做分析；你確認資料後，原始檔案會立即刪除；你可以隨時刪除全部資料。<a href="privacy.html">看隱私說明</a></p><strong>職話直說 ©2026</strong></div></footer>
+<footer class="site-footer"><div class="container"><p>履歷文字會傳給 AI 供應商處理；系統在確認時刪除原始檔案，若失敗可重試；你可以隨時刪除全部資料。<a href="privacy.html">看隱私說明</a></p><strong>職話直說 ©2026</strong></div></footer>
 <script src="js/config.js"></script>
 <script src="vendor/supabase-js-2.45.4.umd.js"></script>
 <script src="js/auth.js"></script>
@@ -89,6 +89,8 @@
   var f = document.getElementById('f'), go = document.getElementById('go'), state = document.getElementById('state');
   var needLogin = document.getElementById('need-login'), err = document.getElementById('agree-err');
   var next = S2.safeNext(S2.param('next'), 'upload.html');
+  var displayedVersion = document.getElementById('consent-card').dataset.privacyVersion;
+  var currentVersion = null;
   function note(type, text) {
     state.textContent = '';
     var d = document.createElement('div'); d.className = 'alert alert--' + type; d.setAttribute('role', type === 'error' ? 'alert' : 'status');
@@ -98,20 +100,33 @@
   Auth.ready.then(function () {
     if (!Auth.isLoggedIn()) { needLogin.hidden = false; return; }
     UI.renderState(state, 'loading', { title: '讀取中…' });
-    Api.get('/consents').then(function (list) {
+    Api.get('/consents/current').then(function (current) {
       state.textContent = '';
-      var hit = (list || []).filter(function (c) { return c.consent_type === 'privacy' && c.version === S2.PRIVACY_VERSION; })[0];
-      if (hit) {
-        note('success', '你已在 ' + fmt(hit.accepted_at) + ' 同意這個版本的隱私說明。');
+      if (current.version !== displayedVersion) {
+        UI.renderState(state, 'error', {
+          title: '隱私說明版本不一致', message: '請重新載入隱私說明後再繼續。',
+          actionText: '重新載入', onAction: function () { location.reload(); }
+        });
+        return;
+      }
+      currentVersion = current.version;
+      if (current.accepted_at) {
+        note('success', '你已在 ' + fmt(current.accepted_at) + ' 同意這個版本的隱私說明。');
         var a = document.createElement('a'); a.className = 'btn btn--primary'; a.href = next; a.textContent = '繼續'; a.style.marginTop = '1rem'; state.appendChild(a);
       } else { f.hidden = false; }
-    }, function (e) { state.textContent = ''; note('error', Api.friendlyMessage(e)); f.hidden = false; });
+    }, function (e) {
+      UI.renderState(state, 'error', {
+        title: '暫時讀不到同意狀態', message: Api.friendlyMessage(e),
+        actionText: '重新載入', onAction: function () { location.reload(); }
+      });
+    });
   });
   f.addEventListener('submit', function (e) {
     e.preventDefault();
+    if (!currentVersion) return;
     if (!document.getElementById('agree').checked) { err.hidden = false; return; }
     err.hidden = true; go.disabled = true; go.setAttribute('aria-busy', 'true'); go.textContent = '送出中…';
-    Api.post('/consents', { consent_type: 'privacy', version: S2.PRIVACY_VERSION }).then(function () {
+    Api.post('/consents', { consent_type: 'privacy', version: currentVersion }).then(function () {
       location.replace(next);
     }, function (e2) {
       go.disabled = false; go.removeAttribute('aria-busy'); go.textContent = '同意並繼續';

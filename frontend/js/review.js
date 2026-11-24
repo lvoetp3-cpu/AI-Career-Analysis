@@ -623,7 +623,7 @@
     var deleted = res && res.original_file_deleted === true;
     window.UI.renderState($('state'), 'success', {
       title: '內容已確認',
-      message: deleted ? '原始 PDF 已刪除，之後分析只會使用這裡的內容。' : '原始檔刪除中，稍後會自動處理。之後分析只會使用這裡的內容。',
+      message: deleted ? '原始 PDF 已刪除，之後分析只會使用這裡的內容。' : '這次未能刪除原始 PDF。請回去繼續修改，再按「確認並繼續」重試刪除。',
       actionText: '前往下一步', onAction: function () { location.href = NEXT_PAGE; }
     });
     $('state').firstChild.appendChild(H('button', { type: 'button', class: 'btn btn--secondary', text: '回去繼續修改', onclick: function () { $('state').replaceChildren(); showEditor(); } }));

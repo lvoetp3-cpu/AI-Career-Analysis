@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>我的分析紀錄｜職話直說</title>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/history.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="site-header__inner container">
+      <a class="logo" href="index.html">職話直說</a>
+    </div>
+  </header>
+
+  <main class="container" id="main">
+    <h1>我的分析紀錄</h1>
+    <div id="history-state"></div>
+    <ul id="history-list" class="history-list" aria-label="分析紀錄" hidden></ul>
+    <noscript><p class="alert alert--error">請啟用 JavaScript，才能查看分析紀錄。</p></noscript>
+  </main>
+
+  <script src="js/config.js"></script>
+  <script src="vendor/supabase-js-2.45.4.umd.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/history.js"></script>
+</body>
+</html>

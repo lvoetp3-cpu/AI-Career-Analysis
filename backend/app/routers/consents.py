@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel
 
 from app.services.s2 import privacy
@@ -20,3 +20,11 @@ def create_consent(body: ConsentIn, user_id: str = Depends(current_user), store=
 @router.get("/consents")
 def get_consents(user_id: str = Depends(current_user), store=Depends(get_store)):
     return privacy.list_consents(store, user_id)
+
+
+@router.get("/consents/current")
+def get_current_consent(response: Response, user_id: str = Depends(current_user), store=Depends(get_store)):
+    response.headers["Cache-Control"] = "no-store"
+    version = privacy.PRIVACY_VERSION
+    current = store.find_consent(user_id, privacy.CONSENT_TYPE, version)
+    return {"version": version, "accepted_at": current["accepted_at"] if current else None}
