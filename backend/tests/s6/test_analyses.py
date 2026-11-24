@@ -11,7 +11,7 @@ from app.core.db import get_db
 from app.core.llm import FakeLLMClient, LLMTimeoutError
 from app.core.ratelimit import InMemoryUsageStore
 from app.main import create_app
-from app.services.analysis.result import check_result, masked_snapshot, snapshot_for
+from app.services.analysis.result import check_result, evidence_id, masked_snapshot, snapshot_for
 from app.services.s2.privacy import consent_required
 from tests.s5.test_s5_career_inputs import FakeDb
 
@@ -67,6 +67,15 @@ def valid_result():
     }
 
 
+def model_response(result):
+    output = copy.deepcopy(result)
+    for direction in output["directions"]:
+        for claim in direction["fit_evidence"]:
+            for ref in claim["evidence_refs"]:
+                ref["evidence_id"] = evidence_id(ref.pop("source"), ref.pop("path"))
+    return json.dumps(output)
+
+
 @pytest.fixture
 def scenario(settings):
     tables = {
@@ -90,7 +99,7 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     result = valid_result()
     invalid = copy.deepcopy(result)
     invalid["directions"][0]["fit_evidence"][0]["evidence_refs"][0]["path"] = "work_experience[99]"
-    app, client, llm, db = scenario([json.dumps(invalid), json.dumps(result), json.dumps(result)])
+    app, client, llm, db = scenario([model_response(invalid), model_response(result), model_response(result)])
     body = {"career_input_id": CAREER}
     first = client.post("/api/analyses", json=body)
     assert first.status_code == 200, first.text
@@ -98,10 +107,14 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     assert db.tables["analysis_runs"][0]["attempts"] == 2
     assert llm.deadlines[0] == llm.deadlines[1]
     assert "驗證失敗" in llm.calls[1][1]
-    assert "directions[0].fit_evidence[0].evidence_refs[0].path" in llm.calls[1][1]
+    assert "directions[0].fit_evidence[0].evidence_refs[0].evidence_id" in llm.calls[1][1]
     assert "work_experience[99]" not in llm.calls[1][1]
 
     sent = llm.calls[0][1]
+    supplied = json.loads(sent.removeprefix("<resume>").removesuffix("</resume>"))["evidence_catalog"]
+    assert {"evidence_id": evidence_id("resume", "work_experience[0].title"),
+            "source": "resume", "excerpt": PROFILE_DATA["work_experience"][0]["title"]} in supplied
+    assert all("path" not in entry for entry in supplied)
     for private in ("虛構紙飛機商店", "虛構月球學院", "example.test", "private note"):
         assert private not in sent
     assert sent.count("</resume>") == 1
@@ -123,7 +136,7 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
 
 def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
     raw = "model output to keep out of logs"
-    app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, json.dumps(valid_result())])
+    app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, model_response(valid_result())])
     body = {"career_input_id": CAREER}
     assert client.post("/api/analyses", json=body).json()["error"]["code"] == "ANALYSIS_TIMEOUT"
     run = db.tables["analysis_runs"][0]
@@ -148,7 +161,7 @@ def test_refresh_reuses_analysis_while_model_is_running(scenario):
         def complete(self, system, user, *, deadline=None):
             entered.set()
             assert release.wait(5)
-            return json.dumps(valid_result())
+            return model_response(valid_result())
 
     app.state.llm = WaitingLLM()
     body = {"career_input_id": CAREER}

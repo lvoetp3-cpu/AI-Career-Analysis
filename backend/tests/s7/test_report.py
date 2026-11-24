@@ -4,7 +4,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from app.services.report import evidence_labels
-from tests.s6.test_analyses import CAREER, scenario, valid_result
+from tests.s6.test_analyses import CAREER, model_response, scenario, valid_result
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -16,7 +16,7 @@ def test_sample_conforms_to_result_schema():
 
 
 def test_owner_report_includes_labels_but_keeps_snapshot_private(scenario):
-    _, client, llm, _ = scenario([json.dumps(valid_result())])
+    _, client, llm, _ = scenario([model_response(valid_result())])
     created = client.post("/api/analyses", json={"career_input_id": CAREER})
     assert created.is_success
     run = client.get("/api/analyses/" + created.json()["analysis_id"]).json()

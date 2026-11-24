@@ -11,7 +11,7 @@ from app.core.ratelimit import InMemoryUsageStore
 from app.main import create_app
 from app.services.s2.privacy import PRIVACY_VERSION, TABLE_STEPS
 from tests.resume.test_s3_resume import make_pdf
-from tests.s6.test_analyses import valid_result
+from tests.s6.test_analyses import model_response, valid_result
 
 
 class TestSupabase:
@@ -93,7 +93,7 @@ def test_upload_to_report_history_and_delete(settings, user_a, user_b, caplog):
     db = TestSupabase()
     profile = fictional_profile()
     result = valid_result()
-    llm = FakeLLMClient([json.dumps(profile), json.dumps(result), json.dumps(result)])
+    llm = FakeLLMClient([json.dumps(profile), model_response(result), model_response(result)])
     transport = httpx.Client(base_url=settings.supabase_url, transport=httpx.MockTransport(db.handle))
     app = create_app(settings, http_client=transport, llm_client=llm, usage_store=InMemoryUsageStore(),
                      token_verifier=FakeTokenVerifier({"token-a": user_a, "token-b": user_b}))
