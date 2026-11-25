@@ -2,6 +2,26 @@
   "status": "succeeded",
   "result": {
     "schema_version": "0.1",
+    "career_overview": {
+      "assessment": "盤點、進貨紀錄與交接經驗可以一起用在營運資料分析。履歷已有資料整理的例子，但還需證明別人能閱讀報表、重跑流程，才能把這段經驗轉成職缺看得懂的成果。",
+      "first_move": "先試營運資料分析類職缺，主打盤點及進貨紀錄。用一張可重跑的庫存報表證明交接能力。如果實際更偏好供應商協調，再提高採購助理的順位。",
+      "alternatives": [
+        {
+          "role_name": "庫存內控助理",
+          "transfer": "用盤點與進貨比對經驗追查帳面數量和實物的差異，整理可供同事複核的紀錄。",
+          "gap": "還需證明能找出差異原因，並設計例外通報與複核流程。",
+          "validation": "用虛構進貨紀錄做一張差異追蹤表，請營運同事只看表格重現一筆差異的來源和處理結果。",
+          "evidence_refs": [{"source": "resume", "path": "work_experience[0]"}]
+        },
+        {
+          "role_name": "營運教育訓練助理",
+          "transfer": "用例行交接經驗，把到貨登記和盤點步驟寫成新人可以照做的操作指南。",
+          "gap": "目前有交接經驗，還需證明能設計教學步驟並依使用者卡住的地方調整內容。",
+          "validation": "做一頁到貨登記指南，請一位沒做過的人用虛構資料照步驟操作，記下需要口頭提示的地方。",
+          "evidence_refs": [{"source": "resume", "path": "work_experience[0]"}]
+        }
+      ]
+    },
     "directions": [
       {
         "rank": 1,
@@ -185,6 +205,11 @@
   "evidence_labels": {
     "resume": {
       "work_experience[0]": "工作經歷：虛構紙飛機文具店"
+    }
+  },
+  "evidence_excerpts": {
+    "resume": {
+      "work_experience[0]": "每週盤點、整理進貨紀錄與例行交接。"
     }
   }
 }

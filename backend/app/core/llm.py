@@ -40,6 +40,10 @@ class LLMTimeoutError(LLMError):
     pass
 
 
+class LLMOutputTruncatedError(LLMError):
+    pass
+
+
 class LLMClient(Protocol):
     def complete(self, system: str, user: str, *, deadline: float | None = None) -> str: ...
 
@@ -187,8 +191,16 @@ class GeminiLLMClient:
         return cls(settings.gemini_api_key, settings.gemini_model, settings.llm_timeout_seconds,
                    settings.llm_max_tokens, settings.gemini_thinking_budget)
 
-    def complete(self, system: str, user: str, *, deadline: float | None = None) -> str:
-        gen_config: dict[str, Any] = {"maxOutputTokens": self._max_tokens}
+    def complete(
+        self, system: str, user: str, *, deadline: float | None = None, json_output: bool = False,
+        retry_truncated: bool = False,
+    ) -> str:
+        max_tokens = self._max_tokens
+        if retry_truncated:
+            max_tokens = max(max_tokens, min(16_384, max_tokens * 2))
+        gen_config: dict[str, Any] = {"maxOutputTokens": max_tokens}
+        if json_output:
+            gen_config["responseMimeType"] = "application/json"
         if self._thinking_budget is not None:
             gen_config["thinkingConfig"] = {"thinkingBudget": self._thinking_budget}
         body = {
@@ -230,7 +242,12 @@ class GeminiLLMClient:
             log.warning("llm_call_failed provider=gemini status=%d retries=%d", resp.status_code, retries)
             raise LLMError()
         try:
-            parts = resp.json()["candidates"][0]["content"]["parts"]
+            candidate = resp.json()["candidates"][0]
+            if candidate.get("finishReason") == "MAX_TOKENS":
+                log.warning("llm_output_truncated provider=gemini reason=MAX_TOKENS max_output_tokens=%d", max_tokens)
+                if json_output:
+                    raise LLMOutputTruncatedError()
+            parts = candidate["content"]["parts"]
             text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
         except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             log.warning("llm_empty_response provider=gemini retries=%d", retries)

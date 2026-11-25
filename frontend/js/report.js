@@ -49,27 +49,54 @@
     ];
   }
 
-  function evidenceItem(claim, labels) {
-    const refs = claim.evidence_refs.map((ref) => {
+  function evidenceSources(refs, labels, excerpts, links) {
+    if (!refs.length) return [];
+    const items = refs.map((ref) => {
       const label = labels[ref.source]?.[ref.path] || sources[ref.source] || '履歷';
-      return el('li', {}, [text('strong', label), ...(ref.note ? [text('p', ref.note)] : [])]);
+      const excerpt = excerpts[ref.source]?.[ref.path];
+      const link = ref.source === 'resume' ? links[ref.path] : null;
+      return el('li', {}, [
+        text('strong', label),
+        ...(excerpt ? [text('p', '分析時的資料片段：' + excerpt)] : []),
+        ...(link ? [el('a', { href: link, target: '_blank', rel: 'noopener noreferrer', text: '開啟履歷中的作品連結' })] : []),
+        ...(ref.note ? [text('p', '模型註解：' + ref.note)] : []),
+      ]);
     });
+    return [el('details', { class: 'report-sources' }, [text('summary', '查看證據來源'), list(items)])];
+  }
+
+  function evidenceItem(claim, labels, excerpts, links) {
     return el('li', { class: 'report-claim' }, [
       text('span', strengths[claim.strength], 'report-tag report-strength--' + claim.strength),
       text('h4', claim.claim),
       ...(claim.strength_reason ? [text('p', claim.strength_reason)] : []),
-      ...(refs.length ? [el('details', { class: 'report-sources' }, [text('summary', '查看證據來源'), list(refs)])] : []),
+      ...evidenceSources(claim.evidence_refs, labels, excerpts, links),
     ]);
   }
 
-  function directionBody(direction, labels) {
+  function alternativeDirections(assessment, comparison, labels, excerpts, links) {
+    if (!Array.isArray(assessment.alternatives)) return text('p', assessment.alternative);
+    const options = [...assessment.alternatives, ...(comparison?.fallback_options || [])];
+    if (!options.length) return text('p', '目前的履歷證據不足以比較其他方向。');
+    return el('ul', { class: 'report-claims' }, options.map((option) =>
+      el('li', { class: 'report-claim' }, [
+        text('h4', option.role_name),
+        ...(option.transfer ? [el('p', {}, [text('strong', '可轉移經驗'), ' ' + option.transfer])] : []),
+        ...(option.gap ? [el('p', {}, [text('strong', '要補的門檻'), ' ' + option.gap])] : []),
+        ...(option.validation ? [el('p', {}, [text('strong', '先怎麼驗證'), ' ' + option.validation])] : []),
+        ...(option.success_criteria ? [el('p', {}, [text('strong', '驗收條件'), ' ' + option.success_criteria])] : []),
+        ...evidenceSources(option.evidence_refs, labels, excerpts, links),
+      ])));
+  }
+
+  function directionBody(direction, labels, excerpts, links) {
     const claims = direction.fit_evidence;
     const gaps = direction.gaps;
     const risks = direction.risks;
     const plan = direction.action_plan;
     return [
       section('為什麼值得探索', claims.length
-        ? [el('ul', { class: 'report-claims' }, claims.map((item) => evidenceItem(item, labels)))]
+        ? [el('ul', { class: 'report-claims' }, claims.map((item) => evidenceItem(item, labels, excerpts, links)))]
         : [text('p', '這個方向目前沒有可呈現的證據。')]),
       section('技能差距', gaps.length ? [el('ul', { class: 'report-gaps' }, gaps.map((gap) =>
         el('li', {}, [
@@ -88,6 +115,8 @@
           list(plan[key].map((step) => el('li', {}, [
             text('strong', step.action),
             text('p', '可檢驗的產出：' + step.deliverable),
+            ...(step.success_criteria ? [text('p', '驗收條件：' + step.success_criteria)] : []),
+            ...(step.decision_rule ? [text('p', '下一步判斷：' + step.decision_rule)] : []),
           ]))),
         ]))),
       ]),
@@ -97,6 +126,8 @@
   function render(report) {
     const result = report.result;
     const labels = report.evidence_labels || {};
+    const excerpts = report.evidence_excerpts || {};
+    const links = report.evidence_links || {};
     const desktop = matchMedia('(min-width: 768px)');
     const directions = [...result.directions].sort((a, b) => a.rank - b.rank);
     const panels = [];
@@ -127,7 +158,7 @@
       const body = el('div', { class: 'report-detail' }, [
         text('h2', direction.rank + '・' + direction.role_name),
         el('div', { class: 'report-print-overview' }, overview(direction).slice(1)),
-        ...directionBody(direction, labels),
+        ...directionBody(direction, labels, excerpts, links),
       ]);
       const accordion = el('details', { class: 'report-direction' }, [summary, body]);
       accordion.open = index === 0;
@@ -157,6 +188,19 @@
     }
 
     const gaps = result.data_gaps;
+    const assessment = result.career_overview;
+    const comparison = report.alternative_comparison;
+    const overviewPanel = assessment ? el('section', { class: 'report-next report-overview' }, [
+      text('h2', '整體履歷判讀'),
+      text('p', assessment.assessment),
+      text('h3', '優先試哪條路'),
+      text('p', assessment.first_move),
+      text('h3', comparison ? '首選以外的方向' : '原志願以外的方向'),
+      ...(comparison?.fallback_options?.length && assessment.alternatives?.length === 0
+        ? [text('p', '這裡沿用本次報告已列出的其他方向。')]
+        : []),
+      alternativeDirections(assessment, comparison, labels, excerpts, links),
+    ]) : null;
     const next = gaps.length ? el('section', { class: 'report-next' }, [
       text('h2', '想讓分析更準，可以補充…'),
       list(gaps.map(({ topic, message }) => el('li', {}, [text('strong', topic), text('p', message)]))),
@@ -170,7 +214,7 @@
     ]);
 
     state.replaceChildren();
-    content.replaceChildren(tablist, layout, ...(next ? [next] : []), actions);
+    content.replaceChildren(...(overviewPanel ? [overviewPanel] : []), tablist, layout, ...(next ? [next] : []), actions);
     content.hidden = false;
     desktop.addEventListener('change', arrange);
     let closedSources = [];

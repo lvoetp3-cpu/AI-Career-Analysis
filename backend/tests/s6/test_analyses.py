@@ -2,7 +2,7 @@ import copy
 import json
 from concurrent.futures import ThreadPoolExecutor
 from threading import Event
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
 
 import pytest
 from fastapi.testclient import TestClient
@@ -11,7 +11,7 @@ from app.core.db import get_db
 from app.core.llm import FakeLLMClient, LLMTimeoutError
 from app.core.ratelimit import InMemoryUsageStore
 from app.main import create_app
-from app.services.analysis.result import check_result, masked_snapshot, snapshot_for
+from app.services.analysis.result import check_result, evidence_id, masked_snapshot, snapshot_for
 from app.services.s2.privacy import consent_required
 from tests.s5.test_s5_career_inputs import FakeDb
 
@@ -46,9 +46,19 @@ class RunsDb(FakeDb):
 
 
 def valid_result():
-    action = {"action": "做一個庫存練習", "deliverable": "練習成果"}
+    action = {
+        "action": "用匿名化的庫存紀錄重現一次盤點差異，交由營運同事核對。",
+        "deliverable": "含差異來源和覆核欄位的盤點表。",
+        "success_criteria": "營運同事能從盤點表獨立還原至少一筆差異。",
+        "decision_rule": "可還原就安排試用。若需要口頭解說，先補欄位及數據來源。",
+    }
     return {
         "schema_version": "0.1",
+        "career_overview": {
+            "assessment": "盤點經驗是探索資料工作的起點。",
+            "first_move": "先用庫存助理經驗探索資料助理職缺。",
+            "alternatives": [],
+        },
         "directions": [
             {
                 "rank": rank, "role_name": name, "summary": "探索資料整理",
@@ -65,6 +75,20 @@ def valid_result():
         ],
         "data_gaps": [],
     }
+
+
+def model_response(result):
+    output = copy.deepcopy(result)
+    claims = list(output.get("career_overview", {}).get("alternatives", []))
+    for direction in output["directions"]:
+        direction.pop("preference_fit", None)
+        claims.extend(direction["fit_evidence"])
+    for claim in claims:
+        claim["evidence_refs"] = [
+            {"evidence_id": evidence_id(ref["source"], ref["path"]), **({"note": ref["note"]} if "note" in ref else {})}
+            for ref in claim["evidence_refs"]
+        ]
+    return json.dumps(output)
 
 
 @pytest.fixture
@@ -90,7 +114,7 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     result = valid_result()
     invalid = copy.deepcopy(result)
     invalid["directions"][0]["fit_evidence"][0]["evidence_refs"][0]["path"] = "work_experience[99]"
-    app, client, llm, db = scenario([json.dumps(invalid), json.dumps(result), json.dumps(result)])
+    app, client, llm, db = scenario([model_response(invalid), model_response(result), model_response(result)])
     body = {"career_input_id": CAREER}
     first = client.post("/api/analyses", json=body)
     assert first.status_code == 200, first.text
@@ -98,10 +122,14 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     assert db.tables["analysis_runs"][0]["attempts"] == 2
     assert llm.deadlines[0] == llm.deadlines[1]
     assert "驗證失敗" in llm.calls[1][1]
-    assert "directions[0].fit_evidence[0].evidence_refs[0].path" in llm.calls[1][1]
+    assert "directions[0].fit_evidence[0].evidence_refs[0].evidence_id" in llm.calls[1][1]
     assert "work_experience[99]" not in llm.calls[1][1]
 
     sent = llm.calls[0][1]
+    supplied = json.loads(sent.removeprefix("<resume>").removesuffix("</resume>"))["evidence_catalog"]
+    assert {"evidence_id": evidence_id("resume", "work_experience[0].title"),
+            "source": "resume", "excerpt": PROFILE_DATA["work_experience"][0]["title"]} in supplied
+    assert all("path" not in entry for entry in supplied)
     for private in ("虛構紙飛機商店", "虛構月球學院", "example.test", "private note"):
         assert private not in sent
     assert sent.count("</resume>") == 1
@@ -121,9 +149,64 @@ def test_retry_invalid_output_and_reuse_run_until_input_changes(scenario):
     assert client.post("/api/analyses", json=body).status_code == 404
 
 
+def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario):
+    result = valid_result()
+    _, client, llm, db = scenario([model_response(result)])
+    snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
+    content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-evidence/{USER}/{CAREER}/{content}"))
+    previous = valid_result()
+    previous["career_overview"].pop("alternatives")
+    previous["career_overview"]["alternative"] = "可用相同經驗探索庫存營運工作。"
+    db.insert("analysis_runs", {
+        "id": old_id, "status": "succeeded", "career_input_id": CAREER,
+        "started_at": "2026-11-23T00:00:00+00:00", "input_snapshot": snapshot, "result_json": previous,
+    })
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["analysis_id"] != old_id
+    assert llm.calls[0][0].startswith("你是一位協助使用者做轉職決策的職涯顧問。")
+    assert client.get(f"/api/analyses/{old_id}").json()["result"] == previous
+
+
+def test_old_model_job_fit_and_unscored_role_fit_do_not_force_retry(scenario):
+    result = valid_result()
+    result["directions"][0]["summary"] = "用盤點案例驗證職務適合度。"
+    output = json.loads(model_response(result))
+    output["directions"][0]["preference_fit"] = {
+        "employment_type": "match", "work_mode": "match", "salary": "partial", "schedule": "match",
+        "note": "此職缺為遠端全職且符合薪資條件。",
+    }
+    _, client, llm, _ = scenario([json.dumps(output)])
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["result"] == result
+    assert len(llm.calls) == 1
+    assert '"preference_fit"' not in llm.calls[0][0]
+
+
+def test_retries_with_field_and_topic_without_echoing_model_text(scenario, caplog):
+    result = valid_result()
+    invalid = copy.deepcopy(result)
+    invalid["career_overview"]["first_move"] = "私密片段，錄取機率有九成。"
+    invalid["directions"][0]["summary"] = "適合度約為 85％。"
+    _, client, llm, _ = scenario([model_response(invalid), model_response(result)])
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["result"] == result
+    for diagnostic in ("$.career_overview.first_move（錄取機率）", "$.directions[0].summary（匹配分數）"):
+        assert diagnostic in llm.calls[1][1]
+        assert diagnostic in caplog.text
+    assert "私密片段" not in llm.calls[1][1]
+    assert "私密片段" not in caplog.text
+
+
 def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
     raw = "model output to keep out of logs"
-    app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, json.dumps(valid_result())])
+    app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, model_response(valid_result())])
     body = {"career_input_id": CAREER}
     assert client.post("/api/analyses", json=body).json()["error"]["code"] == "ANALYSIS_TIMEOUT"
     run = db.tables["analysis_runs"][0]
@@ -135,7 +218,7 @@ def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
     app.state.rate_limiter._limits["analysis"] = 2
     assert client.post("/api/analyses", json=body).status_code == 429
     assert len(llm.calls) == 3 and len(db.tables["career_inputs"]) == 1
-    app.state.rate_limiter._limits["analysis"] = 10
+    app.state.rate_limiter._limits["analysis"] = 0
     assert client.post("/api/analyses", json=body).json()["analysis_id"] == run["id"]
     assert run["status"] == "succeeded"
 
@@ -148,7 +231,7 @@ def test_refresh_reuses_analysis_while_model_is_running(scenario):
         def complete(self, system, user, *, deadline=None):
             entered.set()
             assert release.wait(5)
-            return json.dumps(valid_result())
+            return model_response(valid_result())
 
     app.state.llm = WaitingLLM()
     body = {"career_input_id": CAREER}
@@ -185,3 +268,18 @@ def test_semantic_validation(issue):
         direction["preference_fit"]["salary"] = "match"
     snapshot = masked_snapshot(snapshot_for(PROFILE_DATA, CAREER_DATA))
     assert check_result(json.dumps(result), snapshot)[0] is None
+
+
+@pytest.mark.parametrize("issue", ["missing_overview", "missing_checkpoint", "blank_decision"])
+def test_new_analysis_rejects_missing_requirements(issue):
+    from app.services.analysis.result import evidence_catalog
+
+    snapshot = masked_snapshot(snapshot_for(PROFILE_DATA, CAREER_DATA))
+    result = valid_result()
+    if issue == "missing_overview":
+        result.pop("career_overview")
+    elif issue == "missing_checkpoint":
+        result["directions"][0]["action_plan"]["day_30"][0].pop("success_criteria")
+    else:
+        result["directions"][0]["action_plan"]["day_30"][0]["decision_rule"] = "  "
+    assert check_result(model_response(result), snapshot, evidence_catalog(snapshot))[0] is None

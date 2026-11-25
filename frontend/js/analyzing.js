@@ -29,8 +29,12 @@
       UI.renderState(state, 'success', { title: '分析完成' });
       location.replace('report.html?id=' + encodeURIComponent(run.analysis_id));
     } catch (err) {
+      const limited = err?.code === 'RATE_LIMITED';
       UI.renderState(state, 'error', {
-        title: '分析未完成', message: Api.friendlyMessage(err), actionText: '重試', onAction: analyze
+        title: limited ? '今天的分析次數已達上限' : '分析未完成',
+        message: Api.friendlyMessage(err),
+        actionText: limited ? '查看歷史紀錄' : '重試',
+        onAction: limited ? () => { location.href = 'history.html'; } : analyze,
       });
       edit.hidden = false;
     } finally {

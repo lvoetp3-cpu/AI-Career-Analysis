@@ -66,6 +66,8 @@ class RateLimiter:
     def consume(self, user_id: str, kind: str) -> None:
         """用掉一次額度；超過上限 raise RATE_LIMITED。"""
         limit = self._limits[kind]
+        if limit == 0:
+            return
         day = today_taipei(self._clock() if self._clock else None)
         if not self._store.consume(user_id, day, kind, limit):
             raise AppError(

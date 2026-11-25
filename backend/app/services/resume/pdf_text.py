@@ -17,6 +17,7 @@ class Extracted:
     text: str
     links: list[str] = field(default_factory=list)
     page_count: int = 0
+    pages: list[str] = field(default_factory=list)
 
 
 def normalize_text(text: str) -> str:
@@ -41,14 +42,14 @@ def extract(pdf_bytes: bytes) -> Extracted:
         raise ParseError("FILE_INVALID")
     pages, links = [], []
     for page in doc:
-        pages.append(page.get_text())
+        pages.append(normalize_text(page.get_text()))
         for link in page.get_links():
             uri = link.get("uri")
             if link.get("kind") == pymupdf.LINK_URI and uri and uri not in links:
                 links.append(uri)
-    text = normalize_text("\n".join(pages)).strip()
+    text = "\n".join(pages).strip()
     if len(text.replace("\n", "").replace(" ", "").replace("\u3000", "")) < MIN_CHARS:
         raise ParseError("SCANNED_OR_EMPTY")
     if len(text) > MAX_CHARS:
         raise ParseError("FILE_INVALID")
-    return Extracted(text=text, links=links, page_count=doc.page_count)
+    return Extracted(text=text, links=links, page_count=doc.page_count, pages=pages)

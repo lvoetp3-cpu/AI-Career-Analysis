@@ -108,8 +108,8 @@ def load_settings(env: Mapping[str, str] | None = None, *, load_dotenv_file: boo
         anthropic_api_key=_get(env, "ANTHROPIC_API_KEY"),
         claude_model=_get(env, "CLAUDE_MODEL"),
         allowed_origins=tuple(origins),
-        rate_limit_parse_per_day=int(_number(env, "RATE_LIMIT_PARSE_PER_DAY", 5, int, 1)),
-        rate_limit_analysis_per_day=int(_number(env, "RATE_LIMIT_ANALYSIS_PER_DAY", 10, int, 1)),
+        rate_limit_parse_per_day=int(_number(env, "RATE_LIMIT_PARSE_PER_DAY", 5, int, 0)),
+        rate_limit_analysis_per_day=int(_number(env, "RATE_LIMIT_ANALYSIS_PER_DAY", 10, int, 0)),
         llm_timeout_seconds=float(_number(env, "LLM_TIMEOUT_SECONDS", 90.0, float, 1)),
         llm_max_tokens=int(_number(env, "LLM_MAX_TOKENS", 8192, int, 256)),
     )

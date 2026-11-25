@@ -9,7 +9,10 @@ from typing import Protocol
 
 from jsonschema import Draft202012Validator
 
+from app.core.llm import GeminiLLMClient, LLMOutputTruncatedError
+
 from .errors import ParseError
+from .sections import FIELD_GUIDE, fill_missing_fields
 
 log = logging.getLogger("resume_parser")  # 只記次數與錯誤碼
 SCHEMA_PATH = Path(__file__).resolve().parents[2] / "schemas" / "resume_profile.schema.json"
@@ -90,30 +93,59 @@ def schema_errors(data) -> list[str]:
     return _error_messages(_violations(data))
 
 
-def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -> tuple[dict, int, list[str]]:
+def schema_diagnostic(violations) -> str:
+    # Schema paths describe the fixed schema, never values or keys from the model output.
+    return ",".join(dict.fromkeys("/".join(map(str, e.absolute_schema_path)) for e in violations))
+
+
+def validate_restored(profile: dict) -> int:
+    """Reapply length limits after URL tokens expand back into source text."""
+    count = repair_max_lengths(profile)
+    violations = _violations(profile)
+    if violations:
+        log.warning("schema_invalid_after_restore reason=%s", schema_diagnostic(violations))
+        raise ParseError("SCHEMA_INVALID")
+    return count
+
+
+def structure_resume(text: str, llm: LLMClient, deadline: float | None = None, *, field_first: bool = False) -> tuple[dict, int, list[str]]:
     """回傳 (資料, 嘗試次數, 處理記錄)。LLM 呼叫失敗直接 LLM_ERROR（core/llm.py 已含重試）；Schema 不合則附錯誤摘要重試一次。
     deadline（time.monotonic() 的絕對時間）讓兩次呼叫共用同一個總時限：已過期就不再呼叫，回 LLM_ERROR。
     沒傳 deadline 時行為與舊版相同（呼叫 llm.complete 時不帶 deadline 參數）。"""
     user = f"<resume>\n{text}\n</resume>\n\n請依 Schema 輸出 JSON。Schema：\n{_schema_text()}"
+    if field_first:
+        user += "\n\n" + FIELD_GUIDE
     problem = ""
+    retry_truncated = False
     for attempt in (1, 2):
         prompt = user if not problem else f"{user}\n\n上一次輸出有以下問題，請修正後重新輸出完整 JSON：\n{problem}"
         if deadline is not None and time.monotonic() >= deadline:
             log.warning("deadline_exceeded attempt=%d", attempt)
             raise ParseError("LLM_ERROR")
         try:
-            raw = llm.complete(SYSTEM_PROMPT, prompt) if deadline is None else llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline)
+            if isinstance(llm, GeminiLLMClient):
+                raw = llm.complete(
+                    SYSTEM_PROMPT, prompt, deadline=deadline, json_output=True, retry_truncated=retry_truncated,
+                )
+            else:
+                raw = llm.complete(SYSTEM_PROMPT, prompt) if deadline is None else llm.complete(SYSTEM_PROMPT, prompt, deadline=deadline)
+        except LLMOutputTruncatedError:
+            retry_truncated = True
+            problem = "上次輸出超過長度上限。保留每筆可辨識的經歷與日期，縮短重複敘述與原文片段，確保 JSON 完整結束。"
+            continue
         except Exception:
             log.warning("llm_call_failed attempt=%d", attempt)
             raise ParseError("LLM_ERROR")
         try:
             data = _parse_json(raw)
         except (json.JSONDecodeError, TypeError):
-            problem = "輸出不是有效的 JSON 物件。"
+            problem = "輸出不是有效的 JSON 物件。保留每筆可辨識的經歷與日期，縮短重複敘述與原文片段，確保 JSON 完整結束。"
             diagnostic = "invalid_json"
         else:
             notes: list[str] = []
             if isinstance(data, dict):
+                if field_first:
+                    fill_missing_fields(data)
                 n = repair_max_lengths(data)
                 if n:
                     notes.append(f"overlength_text_truncated={n}")
@@ -122,17 +154,17 @@ def structure_resume(text: str, llm: LLMClient, deadline: float | None = None) -
                 log.info("schema_ok attempt=%d", attempt)
                 return data, attempt, notes
             problem = "\n".join(_error_messages(violations))
-            # Schema paths describe the fixed schema, never values or keys from the model output.
-            diagnostic = ",".join(dict.fromkeys("/".join(map(str, e.absolute_schema_path)) for e in violations))
+            diagnostic = schema_diagnostic(violations)
         remaining = round(max(0, deadline - time.monotonic()), 1) if deadline is not None else None
         log.warning("schema_invalid attempt=%d reason=%s remaining_seconds=%s", attempt, diagnostic, remaining)
     raise ParseError("SCHEMA_INVALID")
 
 
 def prune_dangling(profile: dict) -> list[str]:
-    ids = {x["id"] for sec in ("work_experience", "education", "skills", "projects", "portfolio") for x in profile.get(sec, []) if "id" in x}
+    projects = {row["id"] for row in profile.get("projects", [])}
+    work = {row["id"] for row in profile.get("work_experience", [])}
     dropped = 0
-    for sec, key in (("skills", "linked_ids"), ("work_experience", "related_project_ids")):
+    for sec, key, ids in (("skills", "linked_ids", work | projects), ("work_experience", "related_project_ids", projects)):
         for x in profile.get(sec, []):
             if key in x:
                 keep = [r for r in x[key] if r in ids]
