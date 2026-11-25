@@ -163,7 +163,7 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     _, client, llm, db = scenario([model_response(result)])
     snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-skill-bridge-v2/{USER}/{CAREER}/{content}"))
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-career-discovery/{USER}/{CAREER}/{content}"))
     previous = valid_result()
     db.insert("analysis_runs", {
         "id": old_id, "status": "succeeded", "career_input_id": CAREER,

@@ -52,7 +52,7 @@ _FORBIDDEN_TOPICS = {
     "score": "匹配分數",
 }
 _FORBIDDEN = re.compile(
-    r"(?P<experience>年資(?:太|過|不足|長短|偏|較|僅|只有)|(?:資歷|年資)(?:深|淺)|空窗|轉職頻率|頻繁轉職)"
+    r"(?P<experience>(?<![\d.])\d{1,2}(?:\.\d+)?\s*年(?:的|來|以上)?\s*(?:[^，。；、\n]{0,24}?(?:經驗|資歷|年資)|年資)|年資(?:太|過|不足|長短|偏|較|僅|只有)|(?:資歷|年資)(?:深|淺)|空窗|轉職頻率|頻繁轉職)"
     r"|(?P<age>年齡|\d+\s*歲)|(?P<hiring>錄取(?:率|機率|概率))|(?P<salary>薪資行情|市場薪資|市場均薪)"
     r"|(?P<score>匹配分數|(?:適合度|匹配度)[\s:：]*(?:(?:約為|為|約|達到|達)\s*)?\d"
     r"|\d+(?:\.\d+)?\s*[%％分]\s*的?\s*(?:適合度|匹配度))"
@@ -80,7 +80,7 @@ evidence_refs 只填 evidence_id 和選填的 note。從輸入 evidence_catalog 
 自評只是使用者的判斷，不能當成實作成果；技能結論必須引用履歷或自傳證據。
 只比較有自評的技能；gaps 的 skill 與 current_self_level 必須照抄該自評名稱與級別。若無適用的已評技能，填空陣列 []。
 職缺的條件吻合度由系統產生。用 risks 說明投遞前應向雇主確認的具體問題。沒有職缺或市場資料時，不宣稱條件吻合、產業慣例或薪資行情。
-不得評論年資長短、空窗期、轉職頻率、年齡，不預測錄取機率，不產生匹配分數。
+不得列出、換算或用年數概括任職與實務經驗，也不得評論年資長短、空窗期、轉職頻率、年齡，不預測錄取機率，不產生匹配分數。
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
 填寫 career_overview。assessment 結合至少兩個不同的具名經歷或作品（資料足夠時），說明它們共同能解決哪類工作問題、可轉移到哪種職責，以及哪項能力仍缺乏實戰證據。分清楚實際成果、自述和個人原型；有作品連結只代表有可核對的來源，不代表已檢視連結或驗證成果。
 職務建議、備案及行動計畫都要考量 career_input.preferences 的地點、遠端意願與 other_conditions 中明確寫出的工作限制。使用者明確排除的職務或產業不可推薦，包括作為備案；若工作地點是限制，可在使用者明示願意時探索遠端情境。不以這些偏好推測職缺是否存在。
@@ -88,11 +88,11 @@ first_move 選一個具體的起投範圍，說明目標產業、團隊或職責
 【未探索職涯方向 alternatives】
 先用直接遷移、相鄰延伸與能力重組提出多個合理候選，再按證據、職責差異、入場門檻、驗證成本和使用者限制篩選。discovery_type 填最能說明該方向的方式。
 work_problem 說明目標職務解決的具體問題。role_name 應是具備明確責任與產出的可辨識職務；排除曾任、履歷已列與期望職務，也排除和任一 directions 的核心職責高度重疊的方向。why_new 比較核心問題、主要責任與交付成果；更換工具、職稱、產業前綴或工作場所本身不足以構成新方向。
-skill_bridge.source_skills 逐項列出已實作的能力，每項各附一至兩筆支持該能力的 evidence_refs。自評、興趣、工具名稱或未驗證推論不能證明實作。能力重組須引用來自不同經歷或作品的至少兩項能力，在 transfer 說明它們如何共同解決同一問題。
+skill_bridge.source_skills 逐項列出已實作的能力，每項各附一至兩筆支持該能力的 evidence_refs。source_skills[].skill 使用「執行動作＋處理對象或交付成果」描述能力，例如「把模糊的報價條件轉成可試算的規則」。Claude、Cursor、SolidWorks、Supabase 等工具只能出現在方法描述中，不能單獨充當能力。引用實際工作、專案、作品或自傳中記載的動作和成果；技能清單、職稱、自評、興趣或未驗證推論不能單獨證明實作。能力重組須引用來自不同經歷或作品的至少兩項能力，在 transfer 說明它們如何共同解決同一問題。
 skill_bridge.adjacent_skill 填目標職務中仍待確認的具體能力或應用情境；直接遷移時可填待驗證的工作情境，不必虛構缺口。transfer 說明可沿用的步驟、方法或產出，以及能支持的核心責任。gap 區分必要入場門檻與任職後可補足的能力。
 application_readiness 填「可嘗試投遞」、「驗證後投遞」或「長期探索」。現有成果支持部分核心責任，且未發現無法跨越的門檻，才列為可嘗試投遞；重要能力缺證據但可短期驗證，列為驗證後投遞；需大幅補足能力、資格或經驗，列為長期探索。readiness_reason 說明證據如何支持該狀態。狀態不可推論職缺條件吻合或預測錄取。
-validation 和 success_criteria 應驗證最影響入場決策的假設。可嘗試投遞的方向可用具名既有作品、職務需求比較、從業者訪談或投遞回饋；驗證後投遞的方向設計可負擔的小型實驗，交代材料、執行任務、驗證對象與可觀察的通過條件。請驗證實際行為或審查產出能否達到明確條件，例如讓首次使用者依指南獨立完成指定流程。完成文件、課程、影片、表示願意採用或給一般性好評，本身不算驗證。模擬需明示，不得當成實際商業成效。
-優先選二至三個核心工作價值不同、可嘗試投遞或可短期驗證的方向。資料支持時探索不同產業、團隊功能或工作責任。只支持一項就列一項；沒有合理方向就回 []，並在 data_gaps 以「新職涯探索」為 topic，說明缺少哪些證據。
+validation 和 success_criteria 應驗證最影響入場決策的假設。可嘗試投遞的方向可用具名既有作品、職務需求比較、從業者訪談或投遞回饋；驗證後投遞的方向設計可負擔的小型實驗，交代材料、執行任務、驗證對象與可觀察的通過條件。請驗證實際行為或審查產出能否達到明確條件，例如讓首次使用者依指南獨立完成指定流程，並記錄能否在無提示下交付正確結果。程式碼審查後的驗收應重跑具體功能或錯誤情境，並說明預期結果，不以「完成一次重構」作為通過標準。完成文件、課程、影片、表示願意採用或給一般性好評，本身不算驗證。模擬需明示，不得當成實際商業成效。
+優先選二至三個核心工作價值不同、可嘗試投遞或可短期驗證的方向。資料支持時探索不同產業、團隊功能或工作責任。只支持一項就列一項。排序優先放可嘗試投遞，其次放驗證後投遞，最後放長期探索。沒有合理方向就回 []，並在 data_gaps 以「新職涯探索」為 topic，說明缺少哪些證據。
 可用本人明寫的工作方式偏好、動機與時間安排衡量取捨。沒有自述時，把它列為待確認，不從履歷推測性格或人生階段。
 每個方向的 30／60／90 天應接續驗證該方向最重要的不確定性。30 天用具名作品或經歷製作能被目標職務審查的最小案例，定義案例要回答的能力問題。60 天把該案例交給相關人員、目標職缺或實務情境驗證，記錄回饋並補上一項反覆出現的缺口。90 天用前兩階段證據決定投入、縮小職缺範圍或改走哪個替代方向。回饋太少時，安排下一個取樣方式。
 各階段填 action（用什麼素材、向誰或在何種情境做什麼）、deliverable（可交付文件、原型、回饋紀錄等）、success_criteria（可觀察的驗收訊號）、decision_rule（達標和未達標各怎麼做）。投遞件數、上課或改履歷只能作為手段；判準要能檢驗職務的關鍵疑問。少量測試的門檻是探索用，不是市場統計。
@@ -282,6 +282,11 @@ def _validated_alternatives(options, snapshot: dict, catalog: dict, directions: 
     resume_roles = _resume_role_keys(snapshot)
     seen = set().union(*(_role_variants(direction["role_name"]) for direction in directions))
 
+    tool_names = {
+        _skill_key(tool)
+        for project in snapshot.get("projects") or []
+        for tool in project.get("tech") or []
+    }
     alternatives = []
     for option in options:
         if not _ALTERNATIVE_VALIDATOR.is_valid(option):
@@ -306,11 +311,20 @@ def _validated_alternatives(options, snapshot: dict, catalog: dict, directions: 
         if "" in keys or len(keys) != len(skills):
             rejected["duplicate_skill"] += 1
             continue
+        if keys.intersection(tool_names):
+            rejected["tool_name"] += 1
+            continue
         resolved_skills = []
         for skill in skills:
             refs = [_catalog_reference(ref, catalog) for ref in skill["evidence_refs"]]
             if any(
                 not ref or ref["source"] not in {"resume", "autobiography"} or not valid_reference(ref, snapshot)
+                for ref in refs
+            ):
+                break
+            if not any(
+                ref["path"].startswith(("work_experience[", "projects[", "portfolio[", "autobiography"))
+                and not ref["path"].endswith((".title", ".role", ".tech", ".name", ".url"))
                 for ref in refs
             ):
                 break
@@ -333,9 +347,9 @@ def _validated_alternatives(options, snapshot: dict, catalog: dict, directions: 
         bridge = {**option["skill_bridge"], "source_skills": resolved_skills}
         alternatives.append({**option, "skill_bridge": bridge})
         seen.update(role_variants)
-        if len(alternatives) == 3:
-            break
-    return alternatives, rejected
+    readiness_order = {"可嘗試投遞": 0, "驗證後投遞": 1, "長期探索": 2}
+    alternatives.sort(key=lambda option: readiness_order[option["application_readiness"]])
+    return alternatives[:3], rejected
 
 
 def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple[dict | None, str]:

@@ -96,6 +96,32 @@ def test_url_tokenize_and_restore_from_annotation():
     assert out["portfolio"][0]["url"] == FULL and out["portfolio"][0]["url_truncated"] is False
 
 
+def test_pdf_text_label_retains_hidden_hyperlink_without_exposing_it_to_model():
+    uri = "https://example.com/project/demo"
+    with pymupdf.open() as doc:
+        page = doc.new_page()
+        page.insert_text((40, 70), "Accessible inventory dashboard project with data analysis and reporting results.")
+        page.insert_text((40, 100), "View project")
+        page.insert_link({"kind": pymupdf.LINK_URI, "from": page.search_for("View project")[0], "uri": uri})
+        extracted = extract(doc.tobytes())
+    safe, urls, _ = prepare_text(extracted.text, extracted.links, None)
+    assert "View project [URL-1]" in safe
+    assert uri not in safe
+    assert urls.entries[1].full == uri
+
+
+def test_restore_project_and_portfolio_urls_when_model_omits_url_field():
+    safe, urls = tokenize_urls("作品：www.example.com/gallery。專案：github.com/example/demo", [])
+    assert "example.com" not in safe and "github.com" not in safe
+    profile = profile_with(
+        portfolio=[{"id": "portfolio-1", "title": "作品", "source_text": "[URL-1]"}],
+        projects=[{"id": "project-1", "name": "專案", "description": "原始碼 [URL-2]"}],
+    )
+    restored, _ = restore_urls(profile, urls)
+    assert restored["portfolio"][0]["url"] == "https://www.example.com/gallery"
+    assert restored["projects"][0]["url"] == "https://github.com/example/demo"
+
+
 def test_url_truncated_without_annotation():
     t, m = tokenize_urls("作品集：behance.net/x-demo/port…", [])
     p = profile_with(portfolio=[{"id": "portfolio-1", "title": "案例", "url": "[URL-1]", "source_text": "[URL-1]"}])

@@ -168,6 +168,14 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
     result["career_overview"]["alternatives"] = [
         first, unsupported,
         {
+            **second, "role_name": "報表助理",
+            "skill_bridge": {
+                **second["skill_bridge"],
+                "source_skills": [{"skill": "Excel", "evidence_refs": [second_ref]}],
+            },
+        },
+        {**second, "role_name": "客戶需求分析師", "gap": "累積了 14 年產品設計經驗。"},
+        {
             **unsupported, "role_name": "流程助理",
             "skill_bridge": {
                 **unsupported["skill_bridge"],
@@ -196,15 +204,15 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
     created = client.post("/api/analyses", json={"career_input_id": CAREER})
     assert created.is_success, created.text
     report = client.get("/api/analyses/" + created.json()["analysis_id"]).json()
-    assert report["result"]["career_overview"]["alternatives"] == [first, second]
+    assert report["result"]["career_overview"]["alternatives"] == [second, first]
     assert report["result"]["data_gaps"] == []
     assert report["alternative_comparison"] is None
     assert report["evidence_labels"]["resume"]["projects[0]"] == "專案：盤點工具"
     assert report["evidence_excerpts"]["resume"][first_ref["path"]] == "每週盤點並記錄差異"
     assert report["evidence_excerpts"]["resume"]["work_experience[0].responsibilities[1]"] == "協助新人理解盤點步驟"
-    assert "analysis_alternatives candidates=10 kept=2" in caplog.text
+    assert "analysis_alternatives candidates=12 kept=2" in caplog.text
     for reason, count in (("evidence", 1), ("recombination_evidence", 1), ("original_role", 1), ("resume_role", 1),
-                          ("duplicate_role", 2), ("schema", 1), ("text_rule", 1)):
+                          ("duplicate_role", 2), ("schema", 1), ("text_rule", 2), ("tool_name", 1)):
         assert f"'{reason}': {count}" in caplog.text
     assert len(llm.calls) == 1
     assert "使用者明確排除的職務或產業不可推薦" in llm.calls[0][0]
