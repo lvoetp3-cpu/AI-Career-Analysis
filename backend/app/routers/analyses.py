@@ -83,7 +83,7 @@ def create_analysis(
     # A primary key claims one run atomically across workers, even without a new migration.
     # Changed input or generation rules get a new ID. Existing reports keep their snapshots.
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    run_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-skill-bridge-v2/{user_id}/{input_id}/{content}"))
+    run_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-career-discovery/{user_id}/{input_id}/{content}"))
     initial = {"career_input_id": input_id, "input_snapshot": snapshot, "model": model, "schema_version": "0.1"}
     row, claimed = _claim(db, run_id, initial, model)
     if not claimed:

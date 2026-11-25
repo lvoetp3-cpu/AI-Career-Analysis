@@ -74,7 +74,7 @@ def valid_result():
             }
             for rank, name in enumerate(("資料助理", "營運專員", "庫存分析"), 1)
         ],
-        "data_gaps": [],
+        "data_gaps": [{"topic": "新職涯探索", "message": "請補充在其他專案中實際負責的工作。"}],
     }
 
 
@@ -82,11 +82,17 @@ def model_response(result):
     output = copy.deepcopy(result)
     overview = output.get("career_overview", {})
     overview.pop("alternative_strategy", None)
-    claims = list(overview.get("alternatives", []))
+    claims = [
+        owner
+        for option in overview.get("alternatives", [])
+        for owner in option.get("skill_bridge", {}).get("source_skills", [option])
+    ]
     for direction in output["directions"]:
         direction.pop("preference_fit", None)
         claims.extend(direction["fit_evidence"])
     for claim in claims:
+        if all("evidence_id" in ref for ref in claim["evidence_refs"]):
+            continue
         claim["evidence_refs"] = [
             {"evidence_id": evidence_id(ref["source"], ref["path"]), **({"note": ref["note"]} if "note" in ref else {})}
             for ref in claim["evidence_refs"]
@@ -157,7 +163,7 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     _, client, llm, db = scenario([model_response(result)])
     snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-skill-bridge/{USER}/{CAREER}/{content}"))
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-skill-bridge-v2/{USER}/{CAREER}/{content}"))
     previous = valid_result()
     db.insert("analysis_runs", {
         "id": old_id, "status": "succeeded", "career_input_id": CAREER,
@@ -169,7 +175,7 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     assert created.json()["analysis_id"] != old_id
     assert llm.calls[0][0].startswith("你是一位協助使用者做轉職決策的職涯顧問。")
     assert "不得只憑過往經歷較多，就把原職務設為預設備案" in llm.calls[0][0]
-    assert "validation 和 success_criteria 要驗同一項相鄰能力" in llm.calls[0][0]
+    assert "validation 和 success_criteria 應驗證最影響入場決策的假設" in llm.calls[0][0]
     assert client.get(f"/api/analyses/{old_id}").json()["result"] == previous
 
 

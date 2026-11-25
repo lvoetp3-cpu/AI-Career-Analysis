@@ -116,50 +116,77 @@ def test_report_only_links_cited_portfolio_or_projects(scenario):
 
 def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(scenario, caplog):
     result = valid_result()
+    first_ref = {"source": "resume", "path": "work_experience[0].responsibilities[0]"}
+    second_ref = {"source": "resume", "path": "projects[0]"}
     first = {
         "role_name": "庫存內控助理",
-        "skill_bridge": {"source_skill": "盤點並記錄差異", "adjacent_skill": "庫存例外作業設計"},
-        "transfer": "把盤點經驗用於差異追蹤。",
+        "discovery_type": "能力重組",
+        "work_problem": "追查盤點差異。",
+        "why_new": "負責設計內控流程與差異追蹤。",
+        "skill_bridge": {
+            "source_skills": [
+                {"skill": "盤點並記錄差異", "evidence_refs": [first_ref]},
+                {"skill": "製作盤點工具", "evidence_refs": [second_ref]},
+            ],
+            "adjacent_skill": "庫存例外作業設計",
+        },
+        "transfer": "結合現場盤點流程與盤點工具，留下可核對的差異紀錄。",
+        "application_readiness": "驗證後投遞",
+        "readiness_reason": "有盤點與工具製作經驗，仍待驗證差異追查。",
         "gap": "還需證明能重現差異來源。",
         "validation": "請營運同事只看表格重現一筆盤點差異。",
         "success_criteria": "同事能核對差異發生的步驟。",
-        "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities[0]"}],
     }
     second = {
         **first,
         "role_name": "營運訓練助理",
-        "skill_bridge": {"source_skill": "協助新人理解盤點步驟", "adjacent_skill": "作業教材設計"},
-        "transfer": "用盤點步驟製作新人操作指南。",
-        "gap": "還需驗證是否能讓新人獨立完成作業。",
-        "validation": "請新人用模擬資料照指南完成一筆盤點。",
-        "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities[1]"}],
+        "discovery_type": "直接遷移",
+        "work_problem": "協助新同事獨立完成標準作業。",
+        "why_new": "以新人訓練作為主要責任。",
+        "skill_bridge": {
+            "source_skills": [{
+                "skill": "協助新人理解盤點步驟",
+                "evidence_refs": [{"source": "resume", "path": "work_experience[0].responsibilities[1]"}],
+            }],
+            "adjacent_skill": "在新團隊帶領入職訓練",
+        },
+        "application_readiness": "可嘗試投遞",
+        "readiness_reason": "已有新人教學經驗，可用既有流程示範。",
     }
+    unsupported = {
+        **first,
+        "role_name": "營運稽核",
+        "skill_bridge": {
+            **first["skill_bridge"],
+            "source_skills": [
+                first["skill_bridge"]["source_skills"][0],
+                {"skill": "追查事故", "evidence_refs": [{"source": "resume", "path": "work_experience[99]"}]},
+            ],
+        },
+    }
+    result["data_gaps"] = []
     result["career_overview"]["alternatives"] = [
-        first,
-        {**first, "role_name": "營運稽核", "evidence_refs": [{"source": "resume", "path": "work_experience[99]"}]},
-        {**first, "role_name": "資 料 助 理"},
+        first, unsupported,
+        {
+            **unsupported, "role_name": "流程助理",
+            "skill_bridge": {
+                **unsupported["skill_bridge"],
+                "source_skills": [
+                    first["skill_bridge"]["source_skills"][0],
+                    {"skill": "協助新人", "evidence_refs": second["skill_bridge"]["source_skills"][0]["evidence_refs"]},
+                ],
+            },
+        },
+        {**first, "role_name": "營運 專員"},
         {**first, "role_name": "採購助理（供應鏈）"},
         {**first, "role_name": "庫存助理（門市）"},
         {**first, "role_name": "庫存內控 助理"},
-        {**first, "role_name": "資料測試助理", "skill_bridge": {**first["skill_bridge"], "adjacent_skill": "Ｐｙｔｈｏｎ"}},
-        {**first, "role_name": "營運支援助理", "skill_bridge": {**first["skill_bridge"], "adjacent_skill": "Excel"}},
-        {**first, "role_name": "營運助教", "skill_bridge": {**first["skill_bridge"], "adjacent_skill": first["skill_bridge"]["source_skill"]}},
         {**first, "role_name": "其他方向", "validation": "  "},
         {**first, "role_name": "另一個方向", "gap": "錄取機率很高。"},
         second,
     ]
-    output = json.loads(model_response(result))
-    candidate = output["career_overview"]["alternatives"][0]
-    citation = candidate["evidence_refs"][0]
-    candidate["evidence_refs"] = [
-        "E-000000000000",
-        {**citation, "source": "resume", "path": "work_experience[99]"},
-        citation["evidence_id"],
-    ]
-    candidate["deliverable"] = "額外的模型欄位"
-    _, client, llm, db = scenario([json.dumps(output)])
+    _, client, llm, db = scenario([model_response(result)])
     profile = db.tables["resume_profiles"][0]["parsed_json"]
-    profile["job_preferences"] = {"desired_roles": ["資料助理"]}
     profile["work_experience"][0]["responsibilities"] = ["每週盤點並記錄差異", "協助新人理解盤點步驟"]
     profile["projects"] = [{"name": "盤點工具", "tech": ["Excel"]}]
     db.tables["career_inputs"][0]["preferences"] = {
@@ -170,22 +197,21 @@ def test_alternative_directions_cite_distinct_duties_and_skip_invalid_options(sc
     assert created.is_success, created.text
     report = client.get("/api/analyses/" + created.json()["analysis_id"]).json()
     assert report["result"]["career_overview"]["alternatives"] == [first, second]
+    assert report["result"]["data_gaps"] == []
     assert report["alternative_comparison"] is None
-    ref_path = "work_experience[0].responsibilities[0]"
-    assert report["evidence_labels"]["resume"][ref_path] == "工作經歷：虛構紙飛機商店"
-    assert report["evidence_excerpts"]["resume"][ref_path] == "每週盤點並記錄差異"
+    assert report["evidence_labels"]["resume"]["projects[0]"] == "專案：盤點工具"
+    assert report["evidence_excerpts"]["resume"][first_ref["path"]] == "每週盤點並記錄差異"
     assert report["evidence_excerpts"]["resume"]["work_experience[0].responsibilities[1]"] == "協助新人理解盤點步驟"
-    assert "analysis_alternatives candidates=12 kept=2" in caplog.text
-    for reason, count in (("evidence", 1), ("original_role", 2), ("resume_role", 1), ("listed_or_same_skill", 3),
-                          ("duplicate_role", 1), ("schema_validation", 1), ("text_rule", 1)):
+    assert "analysis_alternatives candidates=10 kept=2" in caplog.text
+    for reason, count in (("evidence", 1), ("recombination_evidence", 1), ("original_role", 1), ("resume_role", 1),
+                          ("duplicate_role", 2), ("schema", 1), ("text_rule", 1)):
         assert f"'{reason}': {count}" in caplog.text
-    assert "額外的模型欄位" not in caplog.text
     assert len(llm.calls) == 1
     assert "使用者明確排除的職務或產業不可推薦" in llm.calls[0][0]
     assert "排除回到純工業設計" in llm.calls[0][1]
 
 
-def test_new_analysis_keeps_supported_alternative_without_declared_roles(scenario):
+def test_saved_report_keeps_legacy_skill_bridge(scenario):
     result = valid_result()
     direction = result["directions"][1]
     option = {
@@ -194,11 +220,13 @@ def test_new_analysis_keeps_supported_alternative_without_declared_roles(scenari
         "gap": "還需證明能重現差異來源。", "validation": "請同事只看表格重現一筆盤點差異。",
         "evidence_refs": direction["fit_evidence"][0]["evidence_refs"],
     }
-    result["career_overview"]["alternatives"] = [option]
-    _, client, llm, _ = scenario([model_response(result)])
+    result["data_gaps"] = []
+    _, client, _, db = scenario([model_response(result)])
     created = client.post("/api/analyses", json={"career_input_id": CAREER})
     assert created.is_success, created.text
+    saved = db.tables["analysis_runs"][0]["result_json"]
+    assert saved["data_gaps"][0]["topic"] == "新職涯探索"
+    saved["career_overview"]["alternatives"] = [option]
     report = client.get("/api/analyses/" + created.json()["analysis_id"]).json()
     assert report["result"]["career_overview"]["alternatives"] == [option]
     assert report["alternative_comparison"] is None
-    assert len(llm.calls) == 1

@@ -9,27 +9,39 @@
       "alternatives": [
         {
           "role_name": "庫存內控助理",
+          "discovery_type": "相鄰延伸",
+          "work_problem": "在帳實不符時找出差異來源，留下可複核的處理紀錄。",
+          "why_new": "主要責任是設計差異通報與複核流程。",
           "skill_bridge": {
-            "source_skill": "盤點與進貨紀錄比對",
+            "source_skills": [
+              {"skill": "盤點與進貨紀錄比對", "evidence_refs": [{"source": "resume", "path": "work_experience[0]"}]}
+            ],
             "adjacent_skill": "庫存例外處理流程設計"
           },
           "transfer": "盤點時已做過確認差異與記錄來源，可以沿用這些步驟，為庫存內控設計差異通報、複核和結案流程。",
+          "application_readiness": "驗證後投遞",
+          "readiness_reason": "已有差異紀錄經驗，仍需驗證設計例外處理流程的能力。",
           "gap": "還需證明能找出差異原因，並設計例外通報與複核流程。",
           "validation": "用虛構進貨紀錄做一張差異追蹤表，加入通報、複核與結案步驟，再請營運同事用它處理一筆差異。",
-          "success_criteria": "同事能依表格重現差異原因，並指出應由誰複核、何時能結案。",
-          "evidence_refs": [{"source": "resume", "path": "work_experience[0]"}]
+          "success_criteria": "同事能依表格重現差異原因，並指出應由誰複核、何時能結案。"
         },
         {
           "role_name": "營運教育訓練助理",
+          "discovery_type": "相鄰延伸",
+          "work_problem": "讓新人依標準步驟獨立完成到貨登記。",
+          "why_new": "主要交付成果是可測試的新人教材與操作指引。",
           "skill_bridge": {
-            "source_skill": "例行交接",
+            "source_skills": [
+              {"skill": "例行交接", "evidence_refs": [{"source": "resume", "path": "work_experience[0]"}]}
+            ],
             "adjacent_skill": "門店操作教材設計"
           },
           "transfer": "例行交接已需要說清作業順序和注意事項，能用同一套拆解方式，把到貨登記寫成新人可以照做的指南。",
+          "application_readiness": "驗證後投遞",
+          "readiness_reason": "已有交接經驗，仍需驗證教材能否讓新人獨立完成任務。",
           "gap": "目前有交接經驗，還需證明能設計教學步驟並依使用者卡住的地方調整內容。",
           "validation": "做一頁到貨登記指南，請一位沒做過的人用虛構資料照步驟操作，記下需要口頭提示的地方。",
-          "success_criteria": "新人可以依指南獨立完成一次登記，並說明遇到數量不符時該怎麼處理。",
-          "evidence_refs": [{"source": "resume", "path": "work_experience[0]"}]
+          "success_criteria": "新人可以依指南獨立完成一次登記，並說明遇到數量不符時該怎麼處理。"
         }
       ]
     },
