@@ -29,7 +29,7 @@ class PreviewHandler(SimpleHTTPRequestHandler):
         super().end_headers()
 
 
-def add_preview(directory, version, fixture):
+def add_preview(directory, version, fixture, revision):
     other = "original" if version == "proposed" else "proposed"
     label = "新版預覽" if version == "proposed" else "目前版對照"
     next_label = "看目前版" if version == "proposed" else "看新版"
@@ -43,7 +43,7 @@ def add_preview(directory, version, fixture):
         source = re.sub(r'<script src="(?:js/(?:config|auth|api)\.js|vendor/[^"]+)"></script>\s*', "", source)
         source = source.replace('<script src="js/ui.js"></script>',
             '<script src="preview-fixtures.js"></script><script src="js/ui.js"></script>')
-        ribbon = (f'<aside class="preview-ribbon"><div><strong>{label}</strong> · 模擬資料'
+        ribbon = (f'<aside class="preview-ribbon"><div><strong>{label}</strong> · 模擬資料 · <code>{revision}</code>'
                   f' <a href="../">全站預覽目錄</a> <a id="preview-switch" href="../{other}/{page.name}">{next_label}</a></div>'
                   f'<nav aria-label="預覽頁面">{links}</nav></aside>')
         source = re.sub(r"(<body[^>]*>)", lambda match: match[0] + ribbon, source, count=1)
@@ -68,6 +68,9 @@ def main():
     fixture["missing_flags"] = [{
         "field_path": "portfolio[0].url", "reason": "truncated", "message": "請核對作品集網址。"
     }]
+    revision = subprocess.check_output(
+        ["git", "rev-parse", "--short", "HEAD"], cwd=ROOT, text=True,
+    ).strip()
     with tempfile.TemporaryDirectory(prefix="career-ui-preview-") as tmp:
         preview_root = Path(tmp)
         shutil.copytree(ROOT / "frontend", preview_root / "proposed")
@@ -76,7 +79,7 @@ def main():
         archive = subprocess.check_output(["git", "archive", f"{BASELINE}:frontend"], cwd=ROOT)
         subprocess.run(["tar", "-x", "-C", str(original)], input=archive, check=True)
         for version in ("proposed", "original"):
-            add_preview(preview_root / version, version, fixture)
+            add_preview(preview_root / version, version, fixture, revision if version == "proposed" else BASELINE)
         rows = "".join(f"<tr><th scope='row'>{name}</th><td><a href='proposed/{html.escape(url)}'>新版</a></td>"
                        f"<td><a href='original/{html.escape(url)}'>目前版</a></td></tr>" for name, url in PAGES)
         (preview_root / "index.html").write_text(f"""<!doctype html><html lang="zh-Hant"><meta charset="utf-8">
@@ -90,7 +93,7 @@ th,td{{text-align:left;padding:9px 12px;border-bottom:1px solid #ddd4c0}}a{{colo
 <table><thead><tr><th scope="col">頁面</th><th scope="col">新版</th><th scope="col">目前版</th></tr></thead>
 <tbody>{rows}</tbody></table></main></html>""", encoding="utf-8")
         server = ThreadingHTTPServer((args.host, args.port), partial(PreviewHandler, directory=tmp))
-        print(f"Preview available on http://{args.host}:{args.port}", flush=True)
+        print(f"Preview available on http://{args.host}:{args.port} (proposed {revision})", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

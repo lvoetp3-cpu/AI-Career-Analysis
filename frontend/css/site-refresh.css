@@ -11,7 +11,7 @@
     --fs-lg: 1.2rem;
     --container: 72rem;
     --page-gutter: clamp(1rem, 3vw, 2rem);
-    background-image: radial-gradient(#100c0814 1px, transparent 1px);
+    background-image: radial-gradient(rgba(16, 12, 8, .105) 1px, transparent 1px);
   }
   body[data-page="index"] {
     --fs-hero: clamp(2.8rem, 8vw, 5.45rem);
@@ -28,9 +28,13 @@
     padding-block-start: var(--s5);
   }
   main > .steps { margin-block: 0 var(--s5); }
-  body:is([data-page="upload"], [data-page="review"], [data-page="assess"], [data-page="analyzing"], [data-page="report"]) main,
-  body:is([data-page="history"], [data-page="sample_report"]) main,
-  .page-narrow, .policy { background: var(--bg); }
+  /* Let the page texture show between panels and around the workflow headings. */
+  #form-area, .as-section, .policy {
+    background: var(--surface);
+    border: 1px solid #d6ceba;
+    border-radius: 8px;
+    padding: clamp(.875rem, 2.5vw, 1.5rem);
+  }
   .rv-bar, .as-bar { padding-inline: var(--page-gutter); }
   .rv-bar > *, .as-bar__actions { max-width: calc(var(--container) - 2 * var(--page-gutter)); }
   #as-errors[hidden] { display: none; }
@@ -50,7 +54,7 @@
   .steps .is-current .steps__num { color: var(--ink); border-color: var(--ink); }
   .as-progress { border-color: #d6ceba; }
   .as-wrap, .rv-wrap, .up-wrap { scroll-margin-top: 1rem; }
-  .rv-item, .as-section { border-color: #d6ceba; }
+  .rv-item { border-color: #d6ceba; }
   .rv-bar, .as-bar { border-color: #d6ceba; box-shadow: 0 -3px 9px #3027190c; }
   .danger-zone { margin-top: 2rem; background: #fff8f4; border-color: #dba99d; }
   .policy-summary { margin: 2rem 0; padding: 1rem 1.2rem; border-inline-start: 4px solid #b0a017; background: var(--surface); }
