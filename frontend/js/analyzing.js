@@ -32,7 +32,7 @@
       const limited = err?.code === 'RATE_LIMITED';
       UI.renderState(state, 'error', {
         title: limited ? '今天的分析次數已達上限' : '分析未完成',
-        message: Api.friendlyMessage(err),
+        message: limited ? Api.friendlyMessage(err) : Api.friendlyMessage(err) + ' 履歷與自評已保留，可直接重試。',
         actionText: limited ? '查看歷史紀錄' : '重試',
         onAction: limited ? () => { location.href = 'history.html'; } : analyze,
       });

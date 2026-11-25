@@ -182,6 +182,11 @@
     let t = act.length ? `已評 ${rated} / ${act.length} 項` : '目前沒有要評的技能';
     if (act.length > MAX_SKILLS) { t += `；最多 ${MAX_SKILLS} 項，請用「不評這項」移除 ${act.length - MAX_SKILLS} 項`; p.classList.add('is-warn'); }
     p.textContent = t;
+    const next = act.find((skill) => !skill.rating);
+    if (next) p.append(' ', el('button', {
+      class: 'btn btn--small btn--secondary', type: 'button', text: '下一項未評',
+      onclick: () => next.fs.focus(),
+    }));
   }
 
   function addSkill() {
