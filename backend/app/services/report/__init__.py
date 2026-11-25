@@ -62,6 +62,8 @@ def report_result(result: dict | None, snapshot: dict) -> dict | None:
 
 def alternative_comparison(result: dict, snapshot: dict) -> dict | None:
     overview = result.get("career_overview") or {}
+    if overview.get("alternative_strategy") == "skill_bridge":
+        return None
     alternatives = overview.get("alternatives")
     if not isinstance(alternatives, list) or (alternatives and original_role_keys(snapshot)):
         return None
@@ -130,7 +132,8 @@ def evidence_labels(result: dict, snapshot: dict) -> dict[str, dict[str, str]]:
     labels = {}
     claims = [claim for direction in result.get("directions", []) for claim in direction.get("fit_evidence", [])]
     alternatives = (result.get("career_overview") or {}).get("alternatives", [])
-    for item in [*claims, *alternatives]:
+    skills = [skill for option in alternatives for skill in option.get("skill_bridge", {}).get("source_skills", [])]
+    for item in [*claims, *alternatives, *skills]:
         for ref in item.get("evidence_refs", []):
             labels.setdefault(ref["source"], {})[ref["path"]] = _label(ref, snapshot)
     return labels

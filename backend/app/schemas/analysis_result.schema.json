@@ -32,12 +32,62 @@
       "required": ["role_name", "transfer", "gap", "validation", "evidence_refs"],
       "properties": {
         "role_name": { "type": "string", "pattern": "\\S", "maxLength": 60 },
+        "skill_bridge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source_skill", "adjacent_skill"],
+          "properties": {
+            "source_skill": { "type": "string", "pattern": "\\S", "maxLength": 80 },
+            "adjacent_skill": { "type": "string", "pattern": "\\S", "maxLength": 80 }
+          }
+        },
         "transfer": { "type": "string", "pattern": "\\S", "maxLength": 140 },
         "gap": { "type": "string", "pattern": "\\S", "maxLength": 120 },
         "validation": { "type": "string", "pattern": "\\S", "maxLength": 160 },
         "success_criteria": { "type": "string", "pattern": "\\S", "maxLength": 180 },
         "evidence_refs": { "type": "array", "minItems": 1, "maxItems": 2, "items": { "$ref": "#/$defs/evidence_ref" } }
       }
+    },
+    "discovered_alternative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["role_name", "discovery_type", "work_problem", "why_new", "skill_bridge", "transfer", "application_readiness", "readiness_reason", "gap", "validation", "success_criteria"],
+      "properties": {
+        "role_name": { "$ref": "#/$defs/alternative/properties/role_name" },
+        "discovery_type": { "enum": ["直接遷移", "相鄰延伸", "能力重組"] },
+        "work_problem": { "type": "string", "pattern": "\\S", "maxLength": 180 },
+        "why_new": { "type": "string", "pattern": "\\S", "maxLength": 180 },
+        "skill_bridge": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["source_skills", "adjacent_skill"],
+          "properties": {
+            "source_skills": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 5,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["skill", "evidence_refs"],
+                "properties": {
+                  "skill": { "$ref": "#/$defs/alternative/properties/skill_bridge/properties/source_skill" },
+                  "evidence_refs": { "$ref": "#/$defs/alternative/properties/evidence_refs" }
+                }
+              }
+            },
+            "adjacent_skill": { "$ref": "#/$defs/alternative/properties/skill_bridge/properties/adjacent_skill" }
+          }
+        },
+        "transfer": { "type": "string", "pattern": "\\S", "maxLength": 300 },
+        "application_readiness": { "enum": ["可嘗試投遞", "驗證後投遞", "長期探索"] },
+        "readiness_reason": { "type": "string", "pattern": "\\S", "maxLength": 180 },
+        "gap": { "type": "string", "pattern": "\\S", "maxLength": 220 },
+        "validation": { "type": "string", "pattern": "\\S", "maxLength": 300 },
+        "success_criteria": { "$ref": "#/$defs/alternative/properties/success_criteria" }
+      },
+      "if": { "properties": { "discovery_type": { "const": "能力重組" } } },
+      "then": { "properties": { "skill_bridge": { "properties": { "source_skills": { "minItems": 2 } } } } }
     },
     "action": {
       "type": "object",
@@ -61,8 +111,9 @@
       "properties": {
         "assessment": { "type": "string", "minLength": 1, "maxLength": 450 },
         "first_move": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "alternative_strategy": { "const": "skill_bridge" },
         "alternative": { "type": "string", "minLength": 1, "maxLength": 300 },
-        "alternatives": { "type": "array", "maxItems": 3, "items": { "$ref": "#/$defs/alternative" } }
+        "alternatives": { "type": "array", "maxItems": 3, "items": { "anyOf": [{ "$ref": "#/$defs/alternative" }, { "$ref": "#/$defs/discovered_alternative" }] } }
       }
     },
 

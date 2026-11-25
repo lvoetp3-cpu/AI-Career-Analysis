@@ -1,5 +1,7 @@
 """步驟 1–2：驗證 PDF、抽文字與連結註記、選擇性字元正規化（不用完整 NFKC）。"""
+import re
 import unicodedata
+from collections import defaultdict
 from dataclasses import dataclass, field
 
 import pymupdf
@@ -41,14 +43,32 @@ def extract(pdf_bytes: bytes) -> Extracted:
     if doc.is_encrypted or doc.needs_pass or doc.page_count == 0 or doc.page_count > MAX_PAGES:
         raise ParseError("FILE_INVALID")
     pages, links = [], []
+    visible_chars = 0
     for page in doc:
-        pages.append(normalize_text(page.get_text()))
+        visible = normalize_text(page.get_text())
+        visible_chars += sum(not char.isspace() for char in visible)
+        lines = visible.splitlines(keepends=True)
+        positions = defaultdict(list)
+        for index, line in enumerate(lines):
+            positions[line.strip()].append(index)
+        labeled_links = defaultdict(set)
         for link in page.get_links():
             uri = link.get("uri")
-            if link.get("kind") == pymupdf.LINK_URI and uri and uri not in links:
+            if link.get("kind") != pymupdf.LINK_URI or not uri or not re.fullmatch(r"https?://[^\s]+", uri, re.I):
+                continue
+            if uri not in links:
                 links.append(uri)
+            label = normalize_text(page.get_text(clip=link["from"])).strip()
+            if label and len(positions[label]) == 1 and not re.search(r"https?://|www\.|\.[a-z]{2,}(?:[/?#]|$)|…|⋯|\.\.\.", label, re.I):
+                labeled_links[positions[label][0]].add(uri)
+        for index, destinations in labeled_links.items():
+            if len(destinations) == 1:
+                line = lines[index]
+                body = line.rstrip("\r\n")
+                lines[index] = f"{body} {next(iter(destinations))}{line[len(body):]}"
+        pages.append("".join(lines))
     text = "\n".join(pages).strip()
-    if len(text.replace("\n", "").replace(" ", "").replace("\u3000", "")) < MIN_CHARS:
+    if visible_chars < MIN_CHARS:
         raise ParseError("SCANNED_OR_EMPTY")
     if len(text) > MAX_CHARS:
         raise ParseError("FILE_INVALID")

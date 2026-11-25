@@ -57,6 +57,7 @@ def valid_result():
         "career_overview": {
             "assessment": "盤點經驗是探索資料工作的起點。",
             "first_move": "先用庫存助理經驗探索資料助理職缺。",
+            "alternative_strategy": "skill_bridge",
             "alternatives": [],
         },
         "directions": [
@@ -73,17 +74,25 @@ def valid_result():
             }
             for rank, name in enumerate(("資料助理", "營運專員", "庫存分析"), 1)
         ],
-        "data_gaps": [],
+        "data_gaps": [{"topic": "新職涯探索", "message": "請補充在其他專案中實際負責的工作。"}],
     }
 
 
 def model_response(result):
     output = copy.deepcopy(result)
-    claims = list(output.get("career_overview", {}).get("alternatives", []))
+    overview = output.get("career_overview", {})
+    overview.pop("alternative_strategy", None)
+    claims = [
+        owner
+        for option in overview.get("alternatives", [])
+        for owner in option.get("skill_bridge", {}).get("source_skills", [option])
+    ]
     for direction in output["directions"]:
         direction.pop("preference_fit", None)
         claims.extend(direction["fit_evidence"])
     for claim in claims:
+        if all("evidence_id" in ref for ref in claim["evidence_refs"]):
+            continue
         claim["evidence_refs"] = [
             {"evidence_id": evidence_id(ref["source"], ref["path"]), **({"note": ref["note"]} if "note" in ref else {})}
             for ref in claim["evidence_refs"]
@@ -154,10 +163,8 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     _, client, llm, db = scenario([model_response(result)])
     snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-evidence/{USER}/{CAREER}/{content}"))
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-career-discovery/{USER}/{CAREER}/{content}"))
     previous = valid_result()
-    previous["career_overview"].pop("alternatives")
-    previous["career_overview"]["alternative"] = "可用相同經驗探索庫存營運工作。"
     db.insert("analysis_runs", {
         "id": old_id, "status": "succeeded", "career_input_id": CAREER,
         "started_at": "2026-11-23T00:00:00+00:00", "input_snapshot": snapshot, "result_json": previous,
@@ -167,6 +174,8 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     assert created.is_success, created.text
     assert created.json()["analysis_id"] != old_id
     assert llm.calls[0][0].startswith("你是一位協助使用者做轉職決策的職涯顧問。")
+    assert "不得只憑過往經歷較多，就把原職務設為預設備案" in llm.calls[0][0]
+    assert "validation 和 success_criteria 應驗證最影響入場決策的假設" in llm.calls[0][0]
     assert client.get(f"/api/analyses/{old_id}").json()["result"] == previous
 
 
@@ -202,6 +211,27 @@ def test_retries_with_field_and_topic_without_echoing_model_text(scenario, caplo
         assert diagnostic in caplog.text
     assert "私密片段" not in llm.calls[1][1]
     assert "私密片段" not in caplog.text
+
+
+def test_analysis_preserves_report_when_retry_has_unrated_gaps_and_forbidden_citation_note(scenario):
+    expected = valid_result()
+    first = copy.deepcopy(expected)
+    first["career_overview"]["assessment"] = "具有 14 年工作經驗。"
+    second = copy.deepcopy(expected)
+    direction = second["directions"][0]
+    gap = direction["gaps"][0]
+    direction["gaps"] = [
+        {**gap, "current_self_level": "專家"},
+        {**gap, "skill": "未自評的 Excel"},
+    ]
+    direction["fit_evidence"][0]["evidence_refs"][0]["note"] = "具有 14 年設計經驗。"
+    _, client, llm, _ = scenario([model_response(first), model_response(second)])
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["result"] == expected
+    assert len(llm.calls) == 2
+    assert "$.career_overview.assessment" in llm.calls[1][1]
 
 
 def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):

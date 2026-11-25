@@ -4,8 +4,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 _URL = re.compile(
-    r"(?:https?://|www\.)[^\s｜|，,；;）)\]]+"
-    r"|\b[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)*\.(?:com|net|org|io|dev|me|app|tv|tw|co)(?:/[^\s｜|，,；;）)\]]*)?(?![A-Za-z0-9])"
+    r"(?i:https?://|www\.)[^\s｜|，,；;。！？）)〉》」』】\]]+"
+    r"|\b[a-z0-9][a-z0-9\-]*(?:\.[a-z0-9\-]+)*\.(?:com|net|org|io|dev|me|app|tv|tw|co)(?:[/?#][^\s｜|，,；;。！？）)〉》」』】\]]*)?(?![A-Za-z0-9])"
 )
 _TOKEN = re.compile(r"\[URL-(\d+)\]")
 _ELLIPSIS = ("…", "⋯", "...")
@@ -48,8 +48,8 @@ def tokenize_urls(text: str, links: list[str]) -> tuple[str, UrlMap]:
             matches = {l for l in links if _norm(l).startswith(key)}
             if len(matches) == 1:
                 full = matches.pop()
-        if full is None and not truncated and disp.lower().startswith(("https://", "http://")):
-            full = disp
+        if full is None and not truncated:
+            full = disp if disp.lower().startswith(("https://", "http://")) else f"https://{disp}"
         n += 1
         umap.entries[n] = UrlEntry(disp, full, truncated and full is None)
         return f"[URL-{n}]"
@@ -64,6 +64,21 @@ def _clean_str(s: str, umap: UrlMap, as_url: bool):
         e = umap.entries.get(int(m.group(1)))
         return e.full if e and e.full else None
     return _TOKEN.sub(lambda mm: (umap.entries[int(mm.group(1))].display if int(mm.group(1)) in umap.entries else ""), s)
+
+
+def _item_url_entry(item: dict) -> int | None:
+    url = item.get("url")
+    if isinstance(url, str) and (match := _TOKEN.fullmatch(url.strip())):
+        return int(match[1])
+    if url:
+        return None
+
+    tokens = {
+        int(token)
+        for field in ("source_text", "description", "title", "name")
+        for token in _TOKEN.findall(item.get(field) or "")
+    }
+    return next(iter(tokens)) if len(tokens) == 1 else None
 
 
 def preserve_portfolio(profile: dict, sections: Iterable[tuple[str, str]], umap: UrlMap) -> None:
@@ -95,17 +110,12 @@ def preserve_portfolio(profile: dict, sections: Iterable[tuple[str, str]], umap:
     # Compare resolved destinations so repeated mentions of the same work stay one item.
     represented = set()
     for item in portfolio:
-        for field in ("url", "source_text", "description", "title"):
-            value = item.get(field)
-            if not value:
-                continue
-            token = _TOKEN.search(value)
-            if token and (entry := umap.entries.get(int(token[1]))):
-                represented.add(entry.full or entry.display)
-                break
-            if field == "url":
-                represented.add(value)
-                break
+        if entry := _item_url_entry(item):
+            url = umap.entries.get(entry)
+            if url:
+                represented.add(url.full or url.display)
+        elif item.get("url"):
+            represented.add(item["url"])
 
     index = 1
     for key, (title, token) in candidates.items():
@@ -134,35 +144,26 @@ def restore_urls(profile: dict, umap: UrlMap) -> tuple[dict, list[str]]:
         if not any(f["field_path"] == path and f["reason"] == "truncated" for f in flags):
             flags.append({"field_path": path, "reason": "truncated", "message": msg})
 
-    def tok_of(item: dict):
-        for k in ("url", "source_text", "description", "title"):
-            v = item.get(k)
-            if isinstance(v, str):
-                m = _TOKEN.search(v)
-                if m and int(m.group(1)) in umap.entries:
-                    return umap.entries[int(m.group(1))]
-        return None
-
-    # portfolio / projects：url 欄位
     for sec in ("portfolio", "projects"):
         for i, item in enumerate(profile.get(sec, [])):
-            if "url" not in item and sec == "projects":
+            e = umap.entries.get(_item_url_entry(item))
+            if e is None and sec == "projects" and "url" not in item:
                 continue
-            e = tok_of(item)
             cur = item.get("url")
             if isinstance(cur, str):
                 cur = _clean_str(cur, umap, True) if _TOKEN.search(cur) else cur
             if not cur and e:
                 cur = e.full
             item["url"] = cur
+            trunc = bool(e and e.truncated and not cur)
             if sec == "portfolio":
-                trunc = bool(e and e.truncated and not cur)
                 item["url_truncated"] = trunc
-                if trunc:
-                    flag(f"portfolio[{i}].url", "作品集網址在履歷上被截斷，請手動補上完整網址。")
-                    notes.append("truncated_url_unresolved")
-                elif e and cur and e.full:
-                    notes.append("url_restored_from_link_annotations")
+            if trunc:
+                label = "作品集" if sec == "portfolio" else "專案"
+                flag(f"{sec}[{i}].url", f"{label}網址在履歷上被截斷，請手動補上完整網址。")
+                notes.append("truncated_url_unresolved")
+            elif e and cur and e.full:
+                notes.append("url_restored")
     # basics.links：url 必填，還原不了就移除該筆
     links = profile.get("basics", {}).get("links", [])
     if links:
