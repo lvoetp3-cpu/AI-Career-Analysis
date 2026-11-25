@@ -67,7 +67,7 @@
   .hero__stickers .s-pink { z-index: 2; }
   .home-steps { padding-block: 1.25rem 3rem; }
   .home-steps .stepcards { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr)); }
-  .home-demos { align-items: start; margin-top: 2rem; }
+  .home-demos { margin-top: 2rem; }
   .home-demos > .card { border-color: var(--ink); border-radius: 0; }
   .report-overview, .report-explore { padding: clamp(1rem, 3vw, 2rem); }
   .report-disclaimer { color: var(--ink-muted); background: #efead9; border-color: #d6ceba; font-weight: 500; }
@@ -86,8 +86,15 @@
   .history-directions li:first-child { font-weight: 800; }
 }
 @media screen and (max-width: 540px) {
-  .hero__stickers { gap: .75rem; }
-  .hero__stickers .sticker-card, .home-steps .sticker-card { transform: none; }
+  .home-steps .sticker-card { transform: none; }
   .home-demos { margin-top: 1.25rem; }
   .report-actions.report-toolbar { justify-content: flex-start; }
+}
+
+@media screen and (max-width: 767px) {
+  .hero__stickers { display: none; }
+  .hero { padding-bottom: var(--s5); }
+  .home-demos { grid-template-columns: minmax(0, 1fr); }
+  .home-demos > .card { padding-inline: clamp(.875rem, 4vw, var(--s5)); }
+  .home-demos .skill__scale { flex-wrap: wrap; gap: clamp(.25rem, 1vw, .5rem); }
 }
