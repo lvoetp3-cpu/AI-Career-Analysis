@@ -1,4 +1,6 @@
 **
+!Dockerfile
+!railway.toml
 !requirements.txt
 !backend/
 !backend/app/
