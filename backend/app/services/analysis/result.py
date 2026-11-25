@@ -32,6 +32,7 @@ _MODEL_OVERVIEW["properties"]["alternatives"]["items"] = {"$ref": "#/$defs/disco
 _MODEL_DIRECTION = _MODEL_SCHEMA["properties"]["directions"]["items"]
 _MODEL_DIRECTION["required"].remove("preference_fit")
 del _MODEL_DIRECTION["properties"]["preference_fit"]
+del _MODEL_DIRECTION["properties"]["gaps"]["items"]["properties"]["current_self_level"]
 del _MODEL_SCHEMA["$defs"]["fit_level"]
 _MODEL_SCHEMA["$defs"]["evidence_ref"] = {
     "type": "object", "additionalProperties": False, "required": ["evidence_id"],
@@ -78,7 +79,7 @@ SYSTEM_PROMPT = """你是一位協助使用者做轉職決策的職涯顧問。
 evidence_refs 只填 evidence_id 和選填的 note。從輸入 evidence_catalog 原樣複製 evidence_id，由後端對應欄位。證據代號只出現在 evidence_id；正文用自然語言描述經歷及成果，省略公司、學校與網址的代號。
 證據不足時縮小結論範圍，選能直接支持該結論的履歷或自傳證據，並說明限制。
 自評只是使用者的判斷，不能當成實作成果；技能結論必須引用履歷或自傳證據。
-只比較有自評的技能；gaps 的 skill 與 current_self_level 必須照抄該自評名稱與級別。若無適用的已評技能，填空陣列 []。
+只比較有自評的技能；gaps 的 skill 必須原樣複製自評名稱，current_self_level 由後端填入，輸出時省略。若無適用的已評技能，填空陣列 []。
 職缺的條件吻合度由系統產生。用 risks 說明投遞前應向雇主確認的具體問題。沒有職缺或市場資料時，不宣稱條件吻合、產業慣例或薪資行情。
 不得列出、換算或用年數概括任職與實務經驗，也不得評論年資長短、空窗期、轉職頻率、年齡，不預測錄取機率，不產生匹配分數。
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
@@ -374,6 +375,10 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
             for direction in result["directions"]:
                 if isinstance(direction, dict):
                     direction.pop("preference_fit", None)
+                    if isinstance(direction.get("gaps"), list):
+                        for gap in direction["gaps"]:
+                            if isinstance(gap, dict):
+                                gap.pop("current_self_level", None)
 
     validator = _VALIDATOR if catalog is None else _MODEL_VALIDATOR
     schema_error = next(validator.iter_errors(result), None)
@@ -397,6 +402,8 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
                     ref = _catalog_reference(ref, catalog)
                     if ref is None:
                         return None, f"{claim_path}.evidence_refs[{ref_index}].evidence_id 不在證據清單。請原樣複製清單中的代號。"
+                    if isinstance(ref.get("note"), str) and _FORBIDDEN.search(ref["note"]):
+                        ref.pop("note")
                     refs[ref_index] = ref
                 if not valid_reference(ref, snapshot):
                     return None, (
@@ -405,13 +412,19 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
                     )
             if not any(r["source"] in {"resume", "autobiography"} for r in refs):
                 return None, "每條適配結論都要引用履歷或自傳證據。"
-        for gap in direction["gaps"]:
-            if gap["skill"] not in ratings or gap.get("current_self_level") != ratings[gap["skill"]]:
-                return None, "差距只列出已評技能，使用原始技能名稱及正確級別。"
         if catalog is not None:
+            direction["gaps"] = [
+                {**gap, "current_self_level": ratings[gap["skill"]]}
+                for gap in direction["gaps"]
+                if gap["skill"] in ratings
+            ]
             direction["preference_fit"] = _UNKNOWN_PREFERENCE_FIT.copy()
-        elif direction["preference_fit"]["salary"] != "unknown":
-            return None, "薪資吻合度固定為 unknown。"
+        else:
+            for gap in direction["gaps"]:
+                if gap["skill"] not in ratings or gap.get("current_self_level") != ratings[gap["skill"]]:
+                    return None, "差距只列出已評技能，使用原始技能名稱及正確級別。"
+            if direction["preference_fit"]["salary"] != "unknown":
+                return None, "薪資吻合度固定為 unknown。"
     blocked = list(islice(_forbidden_fields(result), 5))
     if blocked:
         return None, f"請改寫以下欄位，移除括號所示的內容並保留有依據的建議：{'、'.join(blocked)}。"

@@ -213,6 +213,27 @@ def test_retries_with_field_and_topic_without_echoing_model_text(scenario, caplo
     assert "私密片段" not in caplog.text
 
 
+def test_analysis_preserves_report_when_retry_has_unrated_gaps_and_forbidden_citation_note(scenario):
+    expected = valid_result()
+    first = copy.deepcopy(expected)
+    first["career_overview"]["assessment"] = "具有 14 年工作經驗。"
+    second = copy.deepcopy(expected)
+    direction = second["directions"][0]
+    gap = direction["gaps"][0]
+    direction["gaps"] = [
+        {**gap, "current_self_level": "專家"},
+        {**gap, "skill": "未自評的 Excel"},
+    ]
+    direction["fit_evidence"][0]["evidence_refs"][0]["note"] = "具有 14 年設計經驗。"
+    _, client, llm, _ = scenario([model_response(first), model_response(second)])
+
+    created = client.post("/api/analyses", json={"career_input_id": CAREER})
+    assert created.is_success, created.text
+    assert created.json()["result"] == expected
+    assert len(llm.calls) == 2
+    assert "$.career_overview.assessment" in llm.calls[1][1]
+
+
 def test_timeout_invalid_response_retry_and_rate_limit(scenario, caplog):
     raw = "model output to keep out of logs"
     app, client, llm, db = scenario([LLMTimeoutError(), raw, raw, model_response(valid_result())])
