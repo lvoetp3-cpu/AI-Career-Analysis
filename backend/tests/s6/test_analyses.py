@@ -157,11 +157,8 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     _, client, llm, db = scenario([model_response(result)])
     snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-validation/{USER}/{CAREER}/{content}"))
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-skill-bridge/{USER}/{CAREER}/{content}"))
     previous = valid_result()
-    previous["career_overview"].pop("alternative_strategy")
-    previous["career_overview"].pop("alternatives")
-    previous["career_overview"]["alternative"] = "可用相同經驗探索庫存營運工作。"
     db.insert("analysis_runs", {
         "id": old_id, "status": "succeeded", "career_input_id": CAREER,
         "started_at": "2026-11-23T00:00:00+00:00", "input_snapshot": snapshot, "result_json": previous,
@@ -171,6 +168,8 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     assert created.is_success, created.text
     assert created.json()["analysis_id"] != old_id
     assert llm.calls[0][0].startswith("你是一位協助使用者做轉職決策的職涯顧問。")
+    assert "不得只憑過往經歷較多，就把原職務設為預設備案" in llm.calls[0][0]
+    assert "validation 和 success_criteria 要驗同一項相鄰能力" in llm.calls[0][0]
     assert client.get(f"/api/analyses/{old_id}").json()["result"] == previous
 
 
