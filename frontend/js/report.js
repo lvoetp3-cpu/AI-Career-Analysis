@@ -245,7 +245,7 @@
 
     const actions = el('div', { class: 'report-actions report-toolbar' }, [
       el('a', { class: 'btn btn--secondary', href: 'history.html', text: '歷史紀錄' }),
-      el('button', { class: 'btn btn--primary', type: 'button', text: '列印／另存 PDF', onclick: () => window.print() }),
+      el('button', { class: 'btn btn--secondary', type: 'button', text: '列印／另存 PDF', onclick: () => window.print() }),
     ]);
 
     state.replaceChildren();
