@@ -1,4 +1,5 @@
 @media screen {
+  html:has(body[data-page]) { scrollbar-gutter: stable; }
   body[data-page] {
     --bg: #f5f2e8;
     --surface: #fffef9;
