@@ -83,27 +83,30 @@
     return el('ul', { class: 'report-claims' }, options.map((option) =>
       el('li', { class: 'report-claim' }, [
         text('h4', option.role_name),
-        ...(option.application_readiness ? [
-          text('span', option.application_readiness, 'report-tag'),
-          text('p', option.readiness_reason),
-          el('p', {}, [text('strong', '探索類型'), ' ' + option.discovery_type]),
-          el('p', {}, [text('strong', '工作問題'), ' ' + option.work_problem]),
-          el('p', {}, [text('strong', '為什麼是新方向'), ' ' + option.why_new]),
-          text('strong', '有證據的能力'),
-          list(option.skill_bridge.source_skills.map((skill) => el('li', {}, [
-            text('p', skill.skill),
-            ...evidenceSources(skill.evidence_refs, labels, excerpts, links),
-          ]))),
-          el('p', {}, [text('strong', '待驗證能力或情境'), ' ' + option.skill_bridge.adjacent_skill]),
-        ] : option.skill_bridge ? [
-          el('p', {}, [text('strong', '履歷中的能力'), ' ' + option.skill_bridge.source_skill]),
-          el('p', {}, [text('strong', '可延伸能力（待驗證）'), ' ' + option.skill_bridge.adjacent_skill]),
-        ] : []),
-        ...(option.transfer ? [el('p', {}, [text('strong', '如何運用現有能力'), ' ' + option.transfer])] : []),
-        ...(option.gap ? [el('p', {}, [text('strong', '關鍵缺口與入場門檻'), ' ' + option.gap])] : []),
+        ...(option.application_readiness ? [text('span', option.application_readiness, 'report-tag')] : []),
         ...(option.validation ? [el('p', {}, [text('strong', '先怎麼驗證'), ' ' + option.validation])] : []),
-        ...(option.success_criteria ? [el('p', {}, [text('strong', '驗收條件'), ' ' + option.success_criteria])] : []),
-        ...evidenceSources(option.evidence_refs, labels, excerpts, links),
+        el('details', { class: 'report-detail-disclosure' }, [
+          text('summary', '查看能力證據與驗收條件'),
+          ...(option.application_readiness ? [
+            text('p', option.readiness_reason),
+            el('p', {}, [text('strong', '探索類型'), ' ' + option.discovery_type]),
+            el('p', {}, [text('strong', '工作問題'), ' ' + option.work_problem]),
+            el('p', {}, [text('strong', '為什麼是新方向'), ' ' + option.why_new]),
+            text('strong', '有證據的能力'),
+            list(option.skill_bridge.source_skills.map((skill) => el('li', {}, [
+              text('p', skill.skill),
+              ...evidenceSources(skill.evidence_refs, labels, excerpts, links),
+            ]))),
+            el('p', {}, [text('strong', '待驗證能力或情境'), ' ' + option.skill_bridge.adjacent_skill]),
+          ] : option.skill_bridge ? [
+            el('p', {}, [text('strong', '履歷中的能力'), ' ' + option.skill_bridge.source_skill]),
+            el('p', {}, [text('strong', '可延伸能力（待驗證）'), ' ' + option.skill_bridge.adjacent_skill]),
+          ] : []),
+          ...(option.transfer ? [el('p', {}, [text('strong', '如何運用現有能力'), ' ' + option.transfer])] : []),
+          ...(option.gap ? [el('p', {}, [text('strong', '關鍵缺口與入場門檻'), ' ' + option.gap])] : []),
+          ...(option.success_criteria ? [el('p', {}, [text('strong', '驗收條件'), ' ' + option.success_criteria])] : []),
+          ...evidenceSources(option.evidence_refs, labels, excerpts, links),
+        ]),
       ])));
   }
 
@@ -208,12 +211,25 @@
     const gaps = result.data_gaps;
     const assessment = result.career_overview;
     const comparison = report.alternative_comparison;
+    const priority = directions[0];
+    const firstAction = priority?.action_plan?.day_30?.[0];
+    const supportingClaim = priority?.fit_evidence?.find((claim) => claim.strength === 'sufficient')
+      || priority?.fit_evidence?.find((claim) => claim.strength === 'partial');
     const overviewPanel = assessment ? el('section', { class: 'report-next report-overview' }, [
-      text('h2', '整體履歷判讀'),
-      text('p', assessment.assessment),
-      text('h3', '優先試哪條路'),
+      text('h2', '優先試哪條路'),
       text('p', assessment.first_move),
-      text('h3', assessment.alternative_strategy === 'skill_bridge'
+      ...(supportingClaim ? [el('p', {}, [text('strong', '履歷裡的線索'), ' ' + supportingClaim.claim])] : []),
+      ...(firstAction ? [el('div', { class: 'report-first-step' }, [
+        text('strong', '這個月可以先做'),
+        text('p', firstAction.action),
+      ])] : []),
+      el('details', { class: 'report-detail-disclosure' }, [
+        text('summary', '整體履歷判讀'),
+        text('p', assessment.assessment),
+      ]),
+    ]) : null;
+    const explorePanel = assessment ? el('section', { class: 'report-next report-explore' }, [
+      text('h2', assessment.alternative_strategy === 'skill_bridge'
         ? '新職涯探索'
         : comparison ? '首選以外的方向' : '原志願以外的方向'),
       ...(comparison?.fallback_options?.length && assessment.alternatives?.length === 0
@@ -227,21 +243,21 @@
       el('a', { class: 'btn btn--secondary', href: sample ? 'index.html' : 'review.html', text: sample ? '返回首頁' : '返回修改履歷' }),
     ]) : null;
 
-    const actions = el('div', { class: 'report-actions' }, [
+    const actions = el('div', { class: 'report-actions report-toolbar' }, [
       el('a', { class: 'btn btn--secondary', href: 'history.html', text: '歷史紀錄' }),
-      el('button', { class: 'btn btn--primary', type: 'button', text: '匯出 PDF', onclick: () => window.print() }),
-      text('p', '請在列印視窗選擇「另存為 PDF」。'),
+      el('button', { class: 'btn btn--primary', type: 'button', text: '列印／另存 PDF', onclick: () => window.print() }),
     ]);
 
     state.replaceChildren();
-    content.replaceChildren(...(overviewPanel ? [overviewPanel] : []), tablist, layout, ...(next ? [next] : []), actions);
+    content.replaceChildren(actions, ...(overviewPanel ? [overviewPanel] : []), tablist, layout,
+      ...(explorePanel ? [explorePanel] : []), ...(next ? [next] : []));
     content.hidden = false;
     desktop.addEventListener('change', arrange);
     let closedSources = [];
     window.addEventListener('beforeprint', () => {
       printing = true;
       arrange();
-      closedSources = [...content.querySelectorAll('.report-sources:not([open])')];
+      closedSources = [...content.querySelectorAll('.report-sources:not([open]), .report-detail-disclosure:not([open])')];
       closedSources.forEach((item) => { item.open = true; });
     });
     window.addEventListener('afterprint', () => {
