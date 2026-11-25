@@ -62,6 +62,8 @@ def report_result(result: dict | None, snapshot: dict) -> dict | None:
 
 def alternative_comparison(result: dict, snapshot: dict) -> dict | None:
     overview = result.get("career_overview") or {}
+    if overview.get("alternative_strategy") == "skill_bridge":
+        return None
     alternatives = overview.get("alternatives")
     if not isinstance(alternatives, list) or (alternatives and original_role_keys(snapshot)):
         return None

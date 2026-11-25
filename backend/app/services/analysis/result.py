@@ -27,6 +27,8 @@ _MODEL_OVERVIEW = _MODEL_SCHEMA["properties"]["career_overview"]
 _MODEL_OVERVIEW["required"].append("alternatives")
 del _MODEL_OVERVIEW["anyOf"]
 del _MODEL_OVERVIEW["properties"]["alternative"]
+del _MODEL_OVERVIEW["properties"]["alternative_strategy"]
+_MODEL_SCHEMA["$defs"]["alternative"]["required"].append("skill_bridge")
 _MODEL_DIRECTION = _MODEL_SCHEMA["properties"]["directions"]["items"]
 _MODEL_DIRECTION["required"].remove("preference_fit")
 del _MODEL_DIRECTION["properties"]["preference_fit"]
@@ -45,7 +47,7 @@ _ALTERNATIVE_BODY_FIELDS = {
 _ALTERNATIVE_BODY_VALIDATOR = Draft202012Validator({
     "type": "object",
     "properties": _ALTERNATIVE_BODY_FIELDS,
-    "required": [key for key in _SCHEMA["$defs"]["alternative"]["required"] if key != "evidence_refs"],
+    "required": [key for key in _MODEL_SCHEMA["$defs"]["alternative"]["required"] if key != "evidence_refs"],
 })
 _PATH = re.compile(r"[a-z_][a-z_0-9]*(?:\[[0-9]{1,6}\])?(?:\.[a-z_][a-z_0-9]*(?:\[[0-9]{1,6}\])?)*")
 _UNKNOWN_PREFERENCE_FIT = dict.fromkeys(("employment_type", "work_mode", "salary", "schedule"), "unknown")
@@ -79,8 +81,11 @@ evidence_refs 只填 evidence_id 和選填的 note。從輸入 evidence_catalog 
 資料不足時寫入 data_gaps，交代證據限制、風險與待驗證事項，不補寫事實。
 填寫 career_overview。assessment 結合至少兩個不同的具名經歷或作品（資料足夠時），說明它們共同能解決哪類工作問題、可轉移到哪種職責，以及哪項能力仍缺乏實戰證據。分清楚實際成果、自述和個人原型；有作品連結只代表有可核對的來源，不代表已檢視連結或驗證成果。
 first_move 選一個具體的起投範圍，說明目標產業、團隊或職責、主打哪個案例、它為什麼優先於其他候選方向，以及出現什麼訊號會改變順位。
-寫 alternatives 前，先把 job_preferences 與 career_input.preferences 的 desired_roles 和 desired_job_categories 都列入比對。候選若等同、改名或涵蓋其中一項，就改從另一項有履歷佐證的工作內容找方向。即使 rank 2 或 rank 3 已有佐證，若它屬於原志願也不可放入 alternatives。若未填志願，就以 rank 1 的職責為比較基準。優先列出 2 至 3 個工作重點不同的候選。每個候選先找一筆能直接支持的履歷或自傳證據；回傳 1 或 2 筆引用物件。若只找到一項有證據的方向可列一項；都沒有時回 [] 並在 data_gaps 說明原因。
-每個替代方向填 role_name（具體職務或職責）、transfer（哪段經歷可用於哪項工作）、gap（尚未證實的主要能力）、validation（直接測試該能力的低成本做法）、success_criteria（可觀察的驗收訊號）及 evidence_refs。驗證方式須對準同一個門檻，例如門檻是 SQL 就安排能檢查 SQL 操作的任務。每項各自說明。
+職務建議、備案及行動計畫都要考量 career_input.preferences 的地點、遠端意願與 other_conditions 中明確寫出的工作限制。使用者明確排除的職務或產業不可推薦，包括作為備案；若工作地點是限制，可在使用者明示願意時探索遠端情境。不以這些偏好推測職缺是否存在。
+寫 alternatives 時採用「有佐證的現有能力 → 可延伸的相鄰能力 → 履歷未列的職務」。先找履歷、專案或自傳中能直接確認的具體動作、流程或成果，填入 skill_bridge.source_skill，附上 1 或 2 筆實際支持它的 evidence_refs。
+在 skill_bridge.adjacent_skill 填一項履歷中未列舉、可以從該能力練習或遷移過去的具體技能。它是待驗證假設。不要當成已有的專長、自評或成就，也不要用同義詞或更換一套工具假裝是延伸。
+用 transfer 說明兩者共享的工作步驟、問題或產出，及它在新職務中的用途。用 gap 說明該轉換仍欠的關鍵證明；用 validation 和 success_criteria 設計一個做得到的小實驗與可觀察的驗收條件，直接測試相鄰能力。
+role_name 選擇會實際運用這項相鄰技能的具體職務。排除履歷已列、曾任、以及 job_preferences 或 career_input.preferences 的 desired_roles、desired_job_categories 中的職務與同義職稱。優先列出 2 至 3 個以不同能力或工作情境為核心的選項；只有一項有根據就列一項，無法提出有根據的方向就回 []，在 data_gaps 說明還缺哪種履歷證據。
 可用本人明寫的工作方式偏好、動機與時間安排衡量取捨。沒有自述時，把它列為待確認，不從履歷推測性格或人生階段。
 每個方向的 30／60／90 天應接續驗證該方向最重要的不確定性。30 天用具名作品或經歷製作能被目標職務審查的最小案例，定義案例要回答的能力問題。60 天把該案例交給相關人員、目標職缺或實務情境驗證，記錄回饋並補上一項反覆出現的缺口。90 天用前兩階段證據決定投入、縮小職缺範圍或改走哪個替代方向。回饋太少時，安排下一個取樣方式。
 各階段填 action（用什麼素材、向誰或在何種情境做什麼）、deliverable（可交付文件、原型、回饋紀錄等）、success_criteria（可觀察的驗收訊號）、decision_rule（達標和未達標各怎麼做）。投遞件數、上課或改履歷只能作為手段；判準要能檢驗職務的關鍵疑問。少量測試的門檻是探索用，不是市場統計。
@@ -232,14 +237,40 @@ def role_key(role: str) -> str:
     return "".join(char for char in normalize("NFKC", role).casefold() if char.isalnum())
 
 
+def _role_variants(label: str) -> set[str]:
+    unqualified = re.sub(r"\([^()]*\)", "", normalize("NFKC", label))
+    return {role_key(label), *(role_key(part) for part in re.split(r"[/、|,]", unqualified))} - {""}
+
+
 def original_role_keys(snapshot: dict) -> set[str]:
     return {
         key
         for preferences in (snapshot.get("job_preferences") or {}, (snapshot.get("career_input") or {}).get("preferences") or {})
         for field in ("desired_roles", "desired_job_categories")
         for role in preferences.get(field) or []
-        if isinstance(role, str) and (key := role_key(role))
+        if isinstance(role, str)
+        for key in _role_variants(role)
     }
+
+
+def _resume_role_keys(snapshot: dict) -> set[str]:
+    titles = [(snapshot.get("basics") or {}).get("headline")]
+    titles.extend(item.get("title") for item in (snapshot.get("work_experience") or []))
+    titles.extend(item.get("role") for item in (snapshot.get("projects") or []))
+    return {key for title in titles if isinstance(title, str) for key in _role_variants(title)}
+
+
+def _skill_key(skill: str) -> str:
+    normalized = normalize("NFKC", skill).casefold()
+    unqualified = re.sub(r"\([^()]*\)", "", normalized)
+    return re.sub(r"\s+", "", unqualified)
+
+
+def _listed_skill_keys(snapshot: dict) -> set[str]:
+    skills = [item.get("name") for item in (snapshot.get("skills") or [])]
+    skills.extend(item.get("name") for item in snapshot["career_input"]["skill_ratings"])
+    skills.extend(skill for project in (snapshot.get("projects") or []) for skill in (project.get("tech") or []))
+    return {key for skill in skills if isinstance(skill, str) and (key := _skill_key(skill))}
 
 
 def _alternative_references(value, snapshot: dict, catalog: dict) -> list[dict]:
@@ -271,7 +302,9 @@ def _validated_alternatives(options, snapshot: dict, catalog: dict, first_role: 
         rejected["schema"] += 1
         return [], rejected
     original = original_role_keys(snapshot)
-    seen = {role_key(first_role)}
+    resume_roles = _resume_role_keys(snapshot)
+    listed_skills = _listed_skill_keys(snapshot)
+    seen = _role_variants(first_role)
 
     alternatives = []
     # Optional directions must not trigger another provider call for an otherwise usable report.
@@ -289,21 +322,28 @@ def _validated_alternatives(options, snapshot: dict, catalog: dict, first_role: 
         if next(_forbidden_fields(body), None):
             rejected["text_rule"] += 1
             continue
-        key = role_key(body["role_name"])
-        unqualified = re.sub(r"\([^()]*\)", "", normalize("NFKC", body["role_name"]))
-        role_variants = {key, *(role_key(part) for part in re.split(r"[/、]", unqualified))}
+        role_variants = _role_variants(body["role_name"])
         if original.intersection(role_variants):
             rejected["original_role"] += 1
             continue
-        if not key or key in seen:
+        if resume_roles.intersection(role_variants):
+            rejected["resume_role"] += 1
+            continue
+        if not role_variants or seen.intersection(role_variants):
             rejected["duplicate_role"] += 1
+            continue
+        bridge = body["skill_bridge"]
+        source = _skill_key(bridge["source_skill"])
+        adjacent = _skill_key(bridge["adjacent_skill"])
+        if not source or not adjacent or adjacent == source or adjacent in listed_skills:
+            rejected["listed_or_same_skill"] += 1
             continue
         refs = _alternative_references(option.get("evidence_refs"), snapshot, catalog)
         if not refs:
             rejected["evidence"] += 1
             continue
         alternatives.append({**body, "evidence_refs": refs})
-        seen.add(key)
+        seen.update(role_variants)
         if len(alternatives) == 3:
             break
     return alternatives, rejected
@@ -323,6 +363,7 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
         overview = result.get("career_overview")
         if isinstance(overview, dict):
             overview.pop("alternative", None)
+            overview.pop("alternative_strategy", None)
             options = overview.get("alternatives", [])
             overview["alternatives"] = []
         # Without a job posting, the backend supplies every job condition status.
@@ -374,6 +415,7 @@ def check_result(raw: str, snapshot: dict, catalog: dict | None = None) -> tuple
     if catalog is not None:
         alternatives, rejected = _validated_alternatives(options, snapshot, catalog, result["directions"][0]["role_name"])
         result["career_overview"]["alternatives"] = alternatives
+        result["career_overview"]["alternative_strategy"] = "skill_bridge"
         count = len(options) if isinstance(options, list) else 0
         if len(alternatives) < 2 or count != len(alternatives):
             log.warning("analysis_alternatives candidates=%d kept=%d rejected=%s", count, len(alternatives), dict(rejected))

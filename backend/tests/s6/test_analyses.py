@@ -57,6 +57,7 @@ def valid_result():
         "career_overview": {
             "assessment": "盤點經驗是探索資料工作的起點。",
             "first_move": "先用庫存助理經驗探索資料助理職缺。",
+            "alternative_strategy": "skill_bridge",
             "alternatives": [],
         },
         "directions": [
@@ -79,7 +80,9 @@ def valid_result():
 
 def model_response(result):
     output = copy.deepcopy(result)
-    claims = list(output.get("career_overview", {}).get("alternatives", []))
+    overview = output.get("career_overview", {})
+    overview.pop("alternative_strategy", None)
+    claims = list(overview.get("alternatives", []))
     for direction in output["directions"]:
         direction.pop("preference_fit", None)
         claims.extend(direction["fit_evidence"])
@@ -154,8 +157,9 @@ def test_alternatives_prompt_generates_new_report_for_saved_assessment(scenario)
     _, client, llm, db = scenario([model_response(result)])
     snapshot = snapshot_for(PROFILE_DATA, CAREER_DATA)
     content = json.dumps(snapshot, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-evidence/{USER}/{CAREER}/{content}"))
+    old_id = str(uuid5(NAMESPACE_URL, f"career-analysis/v0.1-alternative-validation/{USER}/{CAREER}/{content}"))
     previous = valid_result()
+    previous["career_overview"].pop("alternative_strategy")
     previous["career_overview"].pop("alternatives")
     previous["career_overview"]["alternative"] = "可用相同經驗探索庫存營運工作。"
     db.insert("analysis_runs", {

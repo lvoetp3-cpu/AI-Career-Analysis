@@ -77,11 +77,17 @@
   function alternativeDirections(assessment, comparison, labels, excerpts, links) {
     if (!Array.isArray(assessment.alternatives)) return text('p', assessment.alternative);
     const options = [...assessment.alternatives, ...(comparison?.fallback_options || [])];
-    if (!options.length) return text('p', '目前的履歷證據不足以比較其他方向。');
+    if (!options.length) return text('p', assessment.alternative_strategy === 'skill_bridge'
+      ? '目前的履歷證據不足以提出可驗證的新職務。'
+      : '目前的履歷證據不足以比較其他方向。');
     return el('ul', { class: 'report-claims' }, options.map((option) =>
       el('li', { class: 'report-claim' }, [
         text('h4', option.role_name),
-        ...(option.transfer ? [el('p', {}, [text('strong', '可轉移經驗'), ' ' + option.transfer])] : []),
+        ...(option.skill_bridge ? [
+          el('p', {}, [text('strong', '履歷中的能力'), ' ' + option.skill_bridge.source_skill]),
+          el('p', {}, [text('strong', '可延伸能力（待驗證）'), ' ' + option.skill_bridge.adjacent_skill]),
+        ] : []),
+        ...(option.transfer ? [el('p', {}, [text('strong', option.skill_bridge ? '為什麼能延伸' : '可轉移經驗'), ' ' + option.transfer])] : []),
         ...(option.gap ? [el('p', {}, [text('strong', '要補的門檻'), ' ' + option.gap])] : []),
         ...(option.validation ? [el('p', {}, [text('strong', '先怎麼驗證'), ' ' + option.validation])] : []),
         ...(option.success_criteria ? [el('p', {}, [text('strong', '驗收條件'), ' ' + option.success_criteria])] : []),
@@ -195,7 +201,9 @@
       text('p', assessment.assessment),
       text('h3', '優先試哪條路'),
       text('p', assessment.first_move),
-      text('h3', comparison ? '首選以外的方向' : '原志願以外的方向'),
+      text('h3', assessment.alternative_strategy === 'skill_bridge'
+        ? '技能延伸與新職務'
+        : comparison ? '首選以外的方向' : '原志願以外的方向'),
       ...(comparison?.fallback_options?.length && assessment.alternatives?.length === 0
         ? [text('p', '這裡沿用本次報告已列出的其他方向。')]
         : []),
