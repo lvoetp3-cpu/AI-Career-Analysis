@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>學習歷程首頁 - 個人作品集與筆記</title>
+    <!-- 引入 Bootstrap 5 CSS -->
+    <link rel="stylesheet" href="./CSS/bootstrap.min.css">
+    <link rel="stylesheet" href="./CSS/style.css">
+
+    <style>
+        :root {
+            --primary: #14263e;
+            --secondary: #264765;
+            --accent: #42bcb2;
+            --light: #f0f4f8;
+            --gray: #526579;
+        }
+
+        body {
+            background-color: var(--light);
+            font-family: Arial, "Microsoft JhengHei", sans-serif;
+        }
+
+        /* 共用標題 */
+        .section-title {
+            color: var(--primary);
+            font-weight: 900;
+            text-align: center;
+            margin-bottom: 40px;
+        }
+
+        /* 個人介紹 */
+        .profile-section {
+            background: linear-gradient(135deg, #14263e, #285775);
+            color: white;
+            padding: 80px 20px;
+            text-align: center;
+        }
+
+        .profile-avatar {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 4px solid var(--accent);
+            object-fit: cover;
+        }
+
+        .profile-section h1 {
+            font-size: 48px;
+            font-weight: 900;
+        }
+
+        .profile-section h4 {
+            color: #77e0d6;
+        }
+
+        /* Roller 共用區域 */
+        .box {
+            height: 180px;
+            position: relative;
+            overflow: hidden;
+            border-radius: 12px;
+            background-color: var(--secondary);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.12);
+        }
+
+        .box-title {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            color: white;
+            text-align: center;
+        }
+
+        .box-title h3 {
+            font-weight: 900;
+        }
+
+        .box-title p {
+            color: #a2e4dd;
+            letter-spacing: 2px;
+        }
+
+        /* Roller 遮罩共用設定 */
+        .rollerbox-t,
+        .rollerbox-b,
+        .rollerbox-l,
+        .rollerbox-r {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(16, 30, 53, 0.95);
+            color: white;
+            transform: translate(0);
+            transition: transform 0.7s;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 25px;
+        }
+
+        /* Roller Top */
+        .roller-t .rollerbox-t {
+            transform: translateY(-100%);
+        }
+
+        .roller-t:hover .rollerbox-t {
+            transform: translateY(0);
+        }
+
+        /* Roller Bottom */
+        .roller-b .rollerbox-b {
+            transform: translateY(100%);
+        }
+
+        .roller-b:hover .rollerbox-b {
+            transform: translateY(0);
+        }
+
+        /* Roller Left */
+        .roller-l .rollerbox-l {
+            transform: translateX(-100%);
+        }
+
+        .roller-l:hover .rollerbox-l {
+            transform: translateX(0);
+        }
+
+        /* Roller Right */
+        .roller-r .rollerbox-r {
+            transform: translateX(100%);
+        }
+
+        .roller-r:hover .rollerbox-r {
+            transform: translateX(0);
+        }
+
+        /* Timeline / 作業清單專區 */
+        .timeline-section {
+            background-color: white;
+            padding: 70px 0;
+        }
+
+        .work-card {
+            background: #ffffff;
+            border: 1px solid #e2e8f0;
+            border-radius: 10px;
+            padding: 20px;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.02);
+            height: 100%;
+        }
+
+        .work-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 10px 20px rgba(0, 0, 0, 0.08);
+            border-color: var(--accent);
+        }
+
+        .work-card h5 {
+            color: var(--accent);
+            font-weight: 700;
+            font-size: 14px;
+        }
+
+        .work-card h3 {
+            color: var(--primary);
+            font-weight: 700;
+            font-size: 18px;
+            margin: 10px 0;
+        }
+
+        .work-card a {
+            text-decoration: none;
+            color: inherit;
+        }
+
+        /* 頁尾 */
+        footer {
+            background-color: var(--primary);
+            color: white;
+            padding: 40px 0;
+            text-align: center;
+        }
+
+        footer h3 {
+            color: #77e0d6;
+        }
+
+        .resume-btn {
+            border-radius: 1px;
+            padding: 8px 20px;
+            transition: all 0.3s ease;
+        }
+
+        .resume-btn:hover {
+            box-shadow: 0 0 10px rgba(0, 242, 254, 0.5);
+        }
+
+        .custom-resume-btn {
+            display: inline-block;
+            position: relative;
+            padding: 12px 36px;
+            font-size: 16px;
+            font-weight: 600;
+            color: #ffffff;
+            text-decoration: none;
+            letter-spacing: 2px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #cad2d3 0%, #8ebde7 100%);
+            box-shadow: 0 4px 15px rgba(0, 242, 254, 0.3);
+            transition: all 0.4s cubic-bezier(0.165, 0.84, 0.44, 1);
+            overflow: hidden;
+        }
+
+        .custom-resume-btn:hover {
+            color: #ffffff;
+            transform: translateY(-2px);
+            box-shadow: 0 8px 7px rgba(95, 229, 236, 0.5);
+        }
+
+        .custom-resume-btn:active {
+            transform: translateY(-1px);
+            box-shadow: 0 1px 3px rgba(0, 242, 254, 0.4);
+        }
+
+        .profile-avatar-text {
+            width: 130px;
+            height: 130px;
+            border-radius: 50%;
+            background-color: #1b2838;
+            border: 2px solid #52667a;
+            color: #ffffff;
+            font-size: 40px;
+            font-weight: 800;
+            letter-spacing: 1px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 30px auto;
+        }
+    </style>
+</head>
+
+<body>
+    <!-- 個人介紹 Header -->
+    <header class="profile-section">
+        <div class="container">
+            <div class="profile-avatar-text">BC</div>
+            <h1 class="mt-4">學習歷程首頁</h1>
+            <h4>Junior Frontend Developer & Learner</h4>
+            <p class="mt-4 fs-5">
+                JavaScript 語法練習 | Bootstrap 版面設計 | 互動網頁開發
+            </p>
+        </div>
+    </header>
+
+    <!-- 個人履歷 / 快捷 Roller 區塊 -->
+    <section class="container py-5">
+        <h2 class="section-title">導覽與亮點特色</h2>
+
+        <div class="row g-4">
+            <!-- 關於我 -->
+            <div class="col-md-6">
+                <div class="box roller-t">
+                    <div class="box-title">
+                        <h3>關於本站</h3>
+                        <p>ABOUT THIS SITE</p>
+                    </div>
+                    <div class="rollerbox-t">
+                        <h4>學習歷程筆記</h4>
+                        <p>收錄了各階段網頁切版、Bootstrap 框架應用與 JavaScript 實作練習的完整成果。</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 專業技能 -->
+            <div class="col-md-6">
+                <div class="box roller-b">
+                    <div class="box-title">
+                        <h3>學習核心</h3>
+                        <p>CORE SKILLS</p>
+                    </div>
+                    <div class="rollerbox-b">
+                        <h4>技術範疇</h4>
+                        <p>
+                            HTML5 / CSS3 / JavaScript<br>
+                            Bootstrap 5 / jQuery / JSON 串接
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 學習歷程清單展示 (Timeline 區塊風格排版) -->
+    <section class="timeline-section">
+        <div class="container">
+            <h2 class="section-title">學習歷程清單展示</h2>
+
+            <!-- 排序控制下拉選單 -->
+            <div class="d-flex justify-content-start mb-4">
+                <label for="sortSelect" class="align-self-center me-2 fw-bold text-secondary">排序方式：</label>
+                <select id="sortSelect" class="form-select w-auto">
+                    <option value="desc">日期：由新到舊 (最新優先)</option>
+                    <option value="asc">日期：由舊到新 (最早優先)</option>
+                </select>
+            </div>
+
+            <!-- 動態渲染卡片的容器 -->
+            <div class="row g-4" id="projects-container"></div>
+        </div>
+    </section>
+
+    <!-- 聯絡與頁尾 -->
+    <footer>
+        <div class="container text-center">
+            <h3 class="fw-bold mb-4">CONTACT & INFO</h3>
+            <p>學習歷程檔案庫 | 互動網頁設計專題</p>
+
+            <div class="my-5 text-center">
+                <a href="https://stalwart-sunburst-5badbc.netlify.app/"
+                    class="custom-resume-btn text-decoration-none text-black">
+                    <span>查看個人履歷 -&gt;</span>
+                </a>
+            </div>
+
+            <hr class="my-4" style="border-color: rgba(255,255,255,0.2);">
+            <p class="mb-0">
+                © 2026 Learning Portfolio | Designed with Bootstrap &amp; Roller Effects
+            </p>
+        </div>
+    </footer>
+
+    <!-- Bootstrap 與 jQuery Script -->
+    <script src="js/bootstrap.bundle.min.js"></script>
+    <script src="js/jquery-4.0.0.js"></script>
+    <script src="js/travelfood.js"></script>
+
+    <!-- 排序邏輯與動態卡片渲染 Script -->
+    <script>
+        const projects = [
+            { date: '2026-09-23', tag: 'Exercise 01', title: '0923exercirse練習', desc: '點擊前往觀看早期基礎排版與語法練習。', link: '0923exercise01.html' },
+            { date: '2026-09-23', tag: 'AI Assisted', title: '0923exercirse練習W/ AI', desc: '點擊前往觀看透過 AI 輔助優化後的練習成果。', link: '0923exercise01-AI.html' },
+            { date: '2026-09-24', tag: 'JavaScript Basics', title: 'Console log練習', desc: '點擊前往觀看主控台輸出與基礎邏輯演練。', link: '0924jsscripe.html' },
+            { date: '2026-09-29', tag: 'JSON & forEach', title: 'JS語法練習使用forEach Json travelfood', desc: '點擊前往觀看詳細練習成果與資料串接畫面。', link: '0929travelfoodAI.html' },
+            { date: '2026-10-01', tag: 'Bootstrap 5', title: '1001 boostrap01', desc: '點擊前往觀看 Bootstrap 響應式框架網頁設計。', link: '1001 boostrap01.html' },
+            { date: '2026-10-06', tag: 'Layout Practice', title: '1006 exercise01me', desc: '點擊前往觀看個人化排版與切版練習。', link: '1006 exercise01me.html' },
+            { date: '2026-10-08', tag: 'Advanced Layout', title: '1008 exercise02me', desc: '點擊前往觀看第二階段切版與樣式微調。', link: '1008 exercise02me.html' },
+            { date: '2026-10-13', tag: 'Flexbox', title: '1013 flex exercise01', desc: '點擊前往觀看 Flex 彈性盒模型排版練習。', link: '1013 flex exercise01.html' },
+            { date: '2026-10-15', tag: 'Forms', title: '1015 CH8 forms', desc: '點擊前往觀看表單設計與輸入控制元件練習。', link: '1015 CH8 forms.html' },
+            { date: '2026-10-15', tag: 'Forms Exercise', title: '1015 CH8 forms EX01', desc: '點擊前往觀看表單綜合應用演練。', link: '1015 CH8 forms EX01.html' },
+            { date: '2026-10-27', tag: 'Forms Exercise', title: '1027 CH8 forms AI套版 (01)', desc: '點擊前往觀看表單綜合應用演練。', link: '1027-indexaitry01.html' },
+            { date: '2026-10-27', tag: 'Forms Exercise', title: '1027 CH8 forms AI套版 (02)', desc: '點擊前往觀看表單綜合應用演練。', link: '1027-indexaitry02.html' },
+            { date: '2026-11-03', tag: 'AI Coding', title: '1103 初心者職業島Career Island', desc: '給國高中學生未來職涯參考', link: '1103-Career_Island.html' },
+            { date: '2026-11-05', tag: 'SPA Section', title: '1105 SPA一頁式個人履歷', desc: '求職履歷', link: 'spa/index.html' },
+            { date: '2026-11-27', tag: 'Crude', title: 'CRUD/API/Json Server', desc: '課堂操作', link: 'flask/20261110-ch8-forms-CRUD-C.html' },
+            { date: '2026-11-25', tag: '全端練習AI Career Analysis｜AI 職涯分析系統', title: 'AI Coding', desc: '課堂操作', link: 'https://ai-career-analysis-production.up.railway.app/' }
+        ];
+
+        const container = document.getElementById('projects-container');
+        const sortSelect = document.getElementById('sortSelect');
+
+        function renderProjects(data) {
+            container.innerHTML = data.map(item => `
+                <div class="col-md-4">
+                    <div class="work-card">
+                        <a href="${item.link}" target="_blank">
+                            <h5>${item.tag}</h5>
+                            <h3>${item.title}</h3>
+                            <p class="text-muted mb-0">${item.desc}</p>
+                        </a>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function sortAndRender() {
+            const order = sortSelect.value;
+            const sortedData = [...projects].sort((a, b) => {
+                return order === 'asc' 
+                    ? a.date.localeCompare(b.date) 
+                    : b.date.localeCompare(a.date);
+            });
+            renderProjects(sortedData);
+        }
+
+        sortSelect.addEventListener('change', sortAndRender);
+        sortAndRender();
+    </script>
+</body>
+</html>
